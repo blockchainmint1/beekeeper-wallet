@@ -27,6 +27,7 @@ export type Database = {
           released_at: string
           version: string
         }
+        ComputedFields: never
         Insert: {
           build_number?: number | null
           created_at?: string
@@ -59,6 +60,7 @@ export type Database = {
           created_at: string
           txc_address: string
         }
+        ComputedFields: never
         Insert: {
           account_ref: string
           created_at?: string
@@ -80,6 +82,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           detail?: string | null
@@ -113,6 +116,7 @@ export type Database = {
           updated_at: string
           virtual_account_id: string | null
         }
+        ComputedFields: never
         Insert: {
           base_address?: string | null
           bridge_customer_id?: string | null
@@ -155,9 +159,10 @@ export type Database = {
           event_category: string | null
           event_type: string | null
           id: string
-          payload: Json
+          payload: NonNullable<Json>
           virtual_account_id: string | null
         }
+        ComputedFields: never
         Insert: {
           activity_type?: string | null
           amount?: string | null
@@ -169,7 +174,7 @@ export type Database = {
           event_category?: string | null
           event_type?: string | null
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           virtual_account_id?: string | null
         }
         Update: {
@@ -183,7 +188,7 @@ export type Database = {
           event_category?: string | null
           event_type?: string | null
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           virtual_account_id?: string | null
         }
         Relationships: []
