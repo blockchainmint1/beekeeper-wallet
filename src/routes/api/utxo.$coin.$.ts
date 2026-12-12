@@ -13,7 +13,7 @@
  * through the server-fn bridge, so relative URLs work there too.
  */
 import { createFileRoute } from "@tanstack/react-router";
-import { TRUSTED_CALLER_HOSTS } from "@/lib/native/origins";
+import { isAllowedUtxoCaller } from "@/lib/security/utxo-caller";
 import { joinUnderBase, safeProxyPath } from "@/lib/security/proxy-path";
 
 // Ordered upstream lists — first responder wins, the rest are failover.
@@ -52,35 +52,6 @@ function allowedPath(path: string): boolean {
   return ALLOWED_PREFIXES.some((p) => path === p || path.startsWith(p));
 }
 
-
-function isAllowedCaller(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const referer = request.headers.get("referer");
-  const host = request.headers.get("host") ?? "";
-  const source = origin ?? (referer ? safeOrigin(referer) : null);
-  if (!source) return false;
-  let sourceHost = "";
-  try {
-    sourceHost = new URL(source).host;
-  } catch {
-    return false;
-  }
-  if (sourceHost && sourceHost === host) return true;
-  if (source === "capacitor://localhost" || source === "ionic://localhost" || source === "https://localhost") {
-    return true;
-  }
-  if (TRUSTED_CALLER_HOSTS.has(sourceHost)) return true;
-  if (process.env.NODE_ENV !== "production" && sourceHost.endsWith(".lovable.app")) return true;
-  return false;
-}
-
-function safeOrigin(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
 
 async function forward(request: Request, coin: string, path: string, search: string): Promise<Response> {
   const bases = UPSTREAMS[coin];
@@ -139,12 +110,12 @@ export const Route = createFileRoute("/api/utxo/$coin/$")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        if (!isAllowedCaller(request)) return new Response("Forbidden", { status: 403 });
+        if (!isAllowedUtxoCaller(request)) return new Response("Forbidden", { status: 403 });
         const search = new URL(request.url).search;
         return forward(request, params.coin, params._splat ?? "", search);
       },
       POST: async ({ request, params }) => {
-        if (!isAllowedCaller(request)) return new Response("Forbidden", { status: 403 });
+        if (!isAllowedUtxoCaller(request)) return new Response("Forbidden", { status: 403 });
         const search = new URL(request.url).search;
         return forward(request, params.coin, params._splat ?? "", search);
       },

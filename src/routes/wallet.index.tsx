@@ -407,7 +407,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(btcAccount.data?.external ?? []), ...(btcAccount.data?.internal ?? [])].map((a) =>
-          getBtcAddressTxs(a.address).catch(() => [] as BtcMempoolTx[]),
+          getBtcAddressTxs(a.address),
         ),
       );
       const map = new Map<string, BtcMempoolTx>();
@@ -442,7 +442,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(ltcAccount.data?.external ?? []), ...(ltcAccount.data?.internal ?? [])].map((a) =>
-          getLtcAddressTxs(a.address).catch(() => [] as LtcMempoolTx[]),
+          getLtcAddressTxs(a.address),
         ),
       );
       const map = new Map<string, LtcMempoolTx>();
@@ -477,7 +477,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(dogeAccount.data?.external ?? []), ...(dogeAccount.data?.internal ?? [])].map((a) =>
-          getDogeAddressTxs(a.address).catch(() => [] as DogeMempoolTx[]),
+          getDogeAddressTxs(a.address),
         ),
       );
       const map = new Map<string, DogeMempoolTx>();
@@ -662,7 +662,7 @@ function WalletHome() {
                   {slot.kind === "chain" && slot.chain === "btc" && (
                     <BtcForkTile
                       variant="btc"
-                      balanceSats={btcAccount.data?.balanceSats ?? 0}
+                      balanceSats={btcAccount.data?.balanceSats ?? null}
                       loading={btcAccount.isLoading}
                       priceUsd={btcPrice.data?.usd ?? null}
                       onRefresh={() => btcAccount.refetch()}
@@ -677,7 +677,7 @@ function WalletHome() {
                   {slot.kind === "chain" && slot.chain === "ltc" && (
                     <BtcForkTile
                       variant="ltc"
-                      balanceSats={ltcAccount.data?.balanceSats ?? 0}
+                      balanceSats={ltcAccount.data?.balanceSats ?? null}
                       loading={ltcAccount.isLoading}
                       priceUsd={ltcPrice.data?.usd ?? null}
                       onRefresh={() => ltcAccount.refetch()}
@@ -692,7 +692,7 @@ function WalletHome() {
                   {slot.kind === "chain" && slot.chain === "doge" && (
                     <BtcForkTile
                       variant="doge"
-                      balanceSats={dogeAccount.data?.balanceSats ?? 0}
+                      balanceSats={dogeAccount.data?.balanceSats ?? null}
                       loading={dogeAccount.isLoading}
                       priceUsd={dogePrice.data?.usd ?? null}
                       onRefresh={() => dogeAccount.refetch()}
@@ -1025,10 +1025,10 @@ function WalletHome() {
                 <BtcForkActivity
                   variant="btc"
                   loading={btcAccount.isLoading || btcTxs.isLoading}
-                  error={btcAccount.isError}
+                  error={btcAccount.isError || btcTxs.isError}
                   txs={btcTxs.data ?? null}
                   ownAddresses={btcOwnAddresses}
-                  onRefresh={() => btcAccount.refetch()}
+                  onRefresh={() => { void btcAccount.refetch(); void btcTxs.refetch(); }}
                   onOpen={(tx, net, incoming) => setDetail(utxoTxDetail("btc", tx, net, incoming))}
                 />
               </div>
@@ -1041,10 +1041,10 @@ function WalletHome() {
                 <BtcForkActivity
                   variant="ltc"
                   loading={ltcAccount.isLoading || ltcTxs.isLoading}
-                  error={ltcAccount.isError}
+                  error={ltcAccount.isError || ltcTxs.isError}
                   txs={ltcTxs.data ?? null}
                   ownAddresses={ltcOwnAddresses}
-                  onRefresh={() => ltcAccount.refetch()}
+                  onRefresh={() => { void ltcAccount.refetch(); void ltcTxs.refetch(); }}
                   onOpen={(tx, net, incoming) => setDetail(utxoTxDetail("ltc", tx, net, incoming))}
                 />
               </div>
@@ -1057,10 +1057,10 @@ function WalletHome() {
                 <BtcForkActivity
                   variant="doge"
                   loading={dogeAccount.isLoading || dogeTxs.isLoading}
-                  error={dogeAccount.isError}
+                  error={dogeAccount.isError || dogeTxs.isError}
                   txs={dogeTxs.data ?? null}
                   ownAddresses={dogeOwnAddresses}
-                  onRefresh={() => dogeAccount.refetch()}
+                  onRefresh={() => { void dogeAccount.refetch(); void dogeTxs.refetch(); }}
                   onOpen={(tx, net, incoming) => setDetail(utxoTxDetail("doge", tx, net, incoming))}
                 />
               </div>
@@ -1179,10 +1179,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="btc"
-          balanceText={`${formatBtc(btcAccount.data?.balanceSats ?? 0)}`}
+          balanceText={btcAccount.data ? formatBtc(btcAccount.data.balanceSats) : "Unavailable"}
           fiatText={
-            btcPrice.data?.usd != null
-              ? formatFiat(satsToBtc(btcAccount.data?.balanceSats ?? 0) * btcPrice.data.usd)
+            btcAccount.data && btcPrice.data?.usd != null
+              ? formatFiat(satsToBtc(btcAccount.data.balanceSats) * btcPrice.data.usd)
               : null
           }
           receiveAddress={btcAccount.data?.nextReceiveAddress ?? null}
@@ -1194,10 +1194,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="ltc"
-          balanceText={`${formatLtc(ltcAccount.data?.balanceSats ?? 0)}`}
+          balanceText={ltcAccount.data ? formatLtc(ltcAccount.data.balanceSats) : "Unavailable"}
           fiatText={
-            ltcPrice.data?.usd != null
-              ? formatFiat(satsToLtc(ltcAccount.data?.balanceSats ?? 0) * ltcPrice.data.usd)
+            ltcAccount.data && ltcPrice.data?.usd != null
+              ? formatFiat(satsToLtc(ltcAccount.data.balanceSats) * ltcPrice.data.usd)
               : null
           }
           receiveAddress={ltcAccount.data?.nextReceiveAddress ?? null}
@@ -1209,10 +1209,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="doge"
-          balanceText={`${formatDoge(dogeAccount.data?.balanceSats ?? 0)}`}
+          balanceText={dogeAccount.data ? formatDoge(dogeAccount.data.balanceSats) : "Unavailable"}
           fiatText={
-            dogePrice.data?.usd != null
-              ? formatFiat(satsToDoge(dogeAccount.data?.balanceSats ?? 0) * dogePrice.data.usd)
+            dogeAccount.data && dogePrice.data?.usd != null
+              ? formatFiat(satsToDoge(dogeAccount.data.balanceSats) * dogePrice.data.usd)
               : null
           }
           receiveAddress={dogeAccount.data?.nextReceiveAddress ?? null}
@@ -1793,7 +1793,7 @@ function BtcForkTile({
   onOpenDetails,
 }: {
   variant: BtcForkVariant;
-  balanceSats: number;
+  balanceSats: number | null;
   loading: boolean;
   priceUsd: number | null;
   onRefresh: () => void;
@@ -1803,9 +1803,9 @@ function BtcForkTile({
 }) {
   const [hidden] = useHideBalances();
   const v = BTC_FORK_VARIANTS[variant];
-  const balanceUsd = priceUsd ? v.toCoin(balanceSats) * priceUsd : null;
-  const balText = loading ? "..." : v.formatCompact(balanceSats);
-  const fiatText = balanceUsd != null ? formatFiat(balanceUsd) : "Price unavailable";
+  const balanceUsd = balanceSats != null && priceUsd != null ? v.toCoin(balanceSats) * priceUsd : null;
+  const balText = balanceSats != null ? v.formatCompact(balanceSats) : loading ? "..." : "Unavailable";
+  const fiatText = balanceUsd != null ? formatFiat(balanceUsd) : balanceSats == null ? "Unavailable" : "Price unavailable";
   return (
     <button
       type="button"
@@ -1868,13 +1868,14 @@ function BtcForkActivity({
   const v = BTC_FORK_VARIANTS[variant];
   return (
     <section>
+      {error && txs && <p className="mb-3 text-sm text-muted-foreground">Couldn’t refresh activity. Showing the last successful check.</p>}
       {loading && !txs ? (
         <div className="space-y-2">
           {[0, 1, 2].map((i) => (
             <div key={i} className="h-16 rounded-lg bg-muted/40 animate-pulse" />
           ))}
         </div>
-      ) : error ? (
+      ) : error && !txs ? (
         <Card>
           <CardContent className="pt-6 text-sm text-muted-foreground">
             Couldn't reach {v.mempoolHost}.
@@ -2360,10 +2361,10 @@ function WatchOnlyTile({
       stats.chain_stats.spent_txo_sum +
       stats.mempool_stats.funded_txo_sum -
       stats.mempool_stats.spent_txo_sum
-    : 0;
+    : null;
   const meta = WATCH_CHAIN_META[wallet.chain];
-  const balUsd = priceUsd != null ? meta.toCoin(balSats) * priceUsd : null;
-  const balText = loading && !stats ? "..." : meta.formatCompact(balSats);
+  const balUsd = balSats != null && priceUsd != null ? meta.toCoin(balSats) * priceUsd : null;
+  const balText = balSats != null ? meta.formatCompact(balSats) : loading ? "..." : "Unavailable";
   const fiatText = balUsd != null ? formatFiat(balUsd) : "Price unavailable";
   return (
     <button

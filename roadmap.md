@@ -123,3 +123,10 @@ There will never be an iOS version. Removed the iOS native project, the iOS buil
 - [ ] Turn on secret-scanning alerts for blockchainmint1/beekeeper-wallet — Bobby
 - [x] GitHub rulesets removed (org + repo) so Lovable can save straight to main again — Bobby, 2026-11-20
 - [ ] Five-tap Top up stays (Bobby kept it); revisit before Top up goes live
+
+## Browser BTC/LTC/DOGE balances (2026-12-12)
+- [x] Compare HME Wallet’s reviewed repair and reproduce BeeKeeper’s live browser refusal
+- [x] Accept browser same-origin evidence without changing referrer privacy or trusted-origin rules
+- [x] Reject incomplete scans and remove false-zero/empty-activity displays on affected screens
+- [x] Verify regression tests and browser recovery; prepare auditor handoff
+- [ ] Publish after BeeKeeper auditor approval — waits on independent review

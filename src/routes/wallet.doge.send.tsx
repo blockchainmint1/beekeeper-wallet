@@ -176,8 +176,10 @@ function SendDogePage() {
       <Link to="/wallet" className="text-sm text-muted-foreground hover:text-foreground">← Back</Link>
       <h1 className="mt-3 text-2xl font-bold">Send DOGE</h1>
       <p className="text-sm text-muted-foreground">
-        Available: {account.isLoading ? "…" : formatDoge(totalAvailable)}
+        Available: {account.data ? formatDoge(totalAvailable) : account.isLoading ? "…" : "Unavailable"}
       </p>
+
+      {account.isError && <p className="mt-2 text-sm text-destructive">Couldn’t check your balance. {account.data ? "Showing the last successful check." : "Try refreshing before sending."}</p>}
 
       {stage.kind === "form" && (
         <Card className="mt-5">

@@ -29,9 +29,11 @@ export type ActivityRow = {
 export function UnifiedActivity({
   rows,
   loading,
+  error,
 }: {
   rows: ActivityRow[];
   loading?: boolean;
+  error?: boolean;
 }) {
   const [hidden] = useHideBalances();
   const [limit, setLimit] = useState(25);
@@ -53,10 +55,12 @@ export function UnifiedActivity({
         {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
 
+      {error && <p className="mb-3 text-sm text-muted-foreground">Couldn’t refresh BTC, LTC or DOGE activity. Any previously loaded activity is kept.</p>}
+
       {sorted.length === 0 ? (
         <Card>
           <CardContent className="pt-6 text-sm text-muted-foreground">
-            {loading ? "Loading transactions…" : "No transactions yet."}
+            {error ? "Activity unavailable. Try refreshing." : loading ? "Loading transactions…" : "No transactions yet."}
           </CardContent>
         </Card>
       ) : (

@@ -444,7 +444,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(btcAccount.data?.external ?? []), ...(btcAccount.data?.internal ?? [])].map((a) =>
-          getBtcAddressTxs(a.address).catch(() => [] as BtcMempoolTx[]),
+          getBtcAddressTxs(a.address),
         ),
       );
       const map = new Map<string, BtcMempoolTx>();
@@ -479,7 +479,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(ltcAccount.data?.external ?? []), ...(ltcAccount.data?.internal ?? [])].map((a) =>
-          getLtcAddressTxs(a.address).catch(() => [] as LtcMempoolTx[]),
+          getLtcAddressTxs(a.address),
         ),
       );
       const map = new Map<string, LtcMempoolTx>();
@@ -514,7 +514,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(dogeAccount.data?.external ?? []), ...(dogeAccount.data?.internal ?? [])].map((a) =>
-          getDogeAddressTxs(a.address).catch(() => [] as DogeMempoolTx[]),
+          getDogeAddressTxs(a.address),
         ),
       );
       const map = new Map<string, DogeMempoolTx>();
@@ -670,15 +670,15 @@ function WalletHome() {
       if (c in UTXO) {
         const u = UTXO[c as UtxoChain];
         const meta = WATCH_CHAIN_META[c as UtxoChain];
-        const sats = u.q.data?.balanceSats ?? 0;
-        const coinUsd = u.priceUsd != null ? meta.toCoin(sats) * u.priceUsd : null;
+        const sats = u.q.data?.balanceSats;
+        const coinUsd = sats != null && u.priceUsd != null ? meta.toCoin(sats) * u.priceUsd : null;
         const withTsd = c === "txc" && tsdUsd > 0;
         const usd = coinUsd != null ? coinUsd + (withTsd ? tsdUsd : 0) : null;
         return {
           key: `c:${c}`,
           label: getChainLabel(c),
           sub: withTsd ? `incl. ${tsdUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })} TSD` : undefined,
-          amountText: `${meta.formatCompact(sats)} ${meta.ticker}`,
+          amountText: sats != null ? `${meta.formatCompact(sats)} ${meta.ticker}` : u.q.isLoading ? "…" : "Unavailable",
           fiatText: usd != null ? formatFiat(usd) : null,
           loading: u.q.isLoading,
           selected,
@@ -686,7 +686,7 @@ function WalletHome() {
           onDetails: () => setTileOpen(c),
           chain: c,
           usd,
-          coinAmount: meta.toCoin(sats),
+          coinAmount: sats != null ? meta.toCoin(sats) : undefined,
           ticker: meta.ticker,
         };
 
@@ -764,7 +764,7 @@ function WalletHome() {
         key: `w:${w.id}`,
         label: w.label,
         sub: `Watch-only · ${meta.ticker}`,
-        amountText: `${meta.formatCompact(sats ?? 0)} ${meta.ticker}`,
+        amountText: sats != null ? `${meta.formatCompact(sats)} ${meta.ticker}` : "Unavailable",
         fiatText: sats != null && px != null ? formatFiat(meta.toCoin(sats) * px) : null,
         loading: watchStats[idx]?.isLoading ?? true,
         selected,
@@ -781,7 +781,7 @@ function WalletHome() {
       key: `k:${w.id}`,
       label: w.label,
       sub: `Imported key · ${meta.ticker}`,
-      amountText: `${meta.formatCompact(sats ?? 0)} ${meta.ticker}`,
+      amountText: sats != null ? `${meta.formatCompact(sats)} ${meta.ticker}` : "Unavailable",
       fiatText: sats != null && px != null ? formatFiat(meta.toCoin(sats) * px) : null,
       loading: wifStats[idx]?.isLoading ?? true,
       selected,
@@ -841,7 +841,10 @@ function WalletHome() {
       const px = watchPriceUsd(entry.chain);
       if (sats != null && px != null) sum += meta.toCoin(sats) * px;
     }
-    return { text: priced === 0 ? "—" : formatFiat(sum), loading };
+    const incomplete = enabled.some((c) =>
+      (c === "btc" || c === "ltc" || c === "doge") && !UTXO[c].q.data,
+    );
+    return { text: incomplete ? "Unavailable" : priced === 0 ? "—" : formatFiat(sum), loading };
   })();
 
   const refreshAll = async () => {
@@ -850,7 +853,7 @@ function WalletHome() {
     const started = Date.now();
     try {
       // Refetch everything now (not just mark stale), including cached totals.
-      await qc.refetchQueries({ type: "active" });
+      await qc.refetchQueries({ type: "active" }, { throwOnError: true });
       toast.success("Balances updated");
     } catch {
       toast.error("Couldn't refresh some balances — try again");
@@ -1047,7 +1050,10 @@ function WalletHome() {
           </div>
 
           {/* Shared history across every supported chain */}
-          <UnifiedActivity rows={activity} loading={activityLoading} />
+          <UnifiedActivity rows={activity} loading={activityLoading} error={
+            enabled.some((c) => (c === "btc" || c === "ltc" || c === "doge") && UTXO[c].q.isError) ||
+            btcTxs.isError || ltcTxs.isError || dogeTxs.isError
+          } />
         </div>
 
 
@@ -1089,10 +1095,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="btc"
-          balanceText={`${formatBtc(btcAccount.data?.balanceSats ?? 0)}`}
+          balanceText={btcAccount.data ? formatBtc(btcAccount.data.balanceSats) : "Unavailable"}
           fiatText={
-            btcPrice.data?.usd != null
-              ? formatFiat(satsToBtc(btcAccount.data?.balanceSats ?? 0) * btcPrice.data.usd)
+            btcAccount.data && btcPrice.data?.usd != null
+              ? formatFiat(satsToBtc(btcAccount.data.balanceSats) * btcPrice.data.usd)
               : null
           }
           receiveAddress={btcAccount.data?.nextReceiveAddress ?? null}
@@ -1104,10 +1110,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="ltc"
-          balanceText={`${formatLtc(ltcAccount.data?.balanceSats ?? 0)}`}
+          balanceText={ltcAccount.data ? formatLtc(ltcAccount.data.balanceSats) : "Unavailable"}
           fiatText={
-            ltcPrice.data?.usd != null
-              ? formatFiat(satsToLtc(ltcAccount.data?.balanceSats ?? 0) * ltcPrice.data.usd)
+            ltcAccount.data && ltcPrice.data?.usd != null
+              ? formatFiat(satsToLtc(ltcAccount.data.balanceSats) * ltcPrice.data.usd)
               : null
           }
           receiveAddress={ltcAccount.data?.nextReceiveAddress ?? null}
@@ -1119,10 +1125,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="doge"
-          balanceText={`${formatDoge(dogeAccount.data?.balanceSats ?? 0)}`}
+          balanceText={dogeAccount.data ? formatDoge(dogeAccount.data.balanceSats) : "Unavailable"}
           fiatText={
-            dogePrice.data?.usd != null
-              ? formatFiat(satsToDoge(dogeAccount.data?.balanceSats ?? 0) * dogePrice.data.usd)
+            dogeAccount.data && dogePrice.data?.usd != null
+              ? formatFiat(satsToDoge(dogeAccount.data.balanceSats) * dogePrice.data.usd)
               : null
           }
           receiveAddress={dogeAccount.data?.nextReceiveAddress ?? null}

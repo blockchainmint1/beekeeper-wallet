@@ -315,7 +315,10 @@ export function PortfolioSummary() {
   const priced = rows.filter((r) => r.usd != null);
   const total = priced.reduce((s, r) => s + (r.usd ?? 0), 0);
   const stillLoading = rows.some((r) => r.loading);
-  const totalText = priced.length === 0 ? "—" : formatFiat(total);
+  const incomplete = enabled.some((c) =>
+    (c === "btc" && !btcAccount.data) || (c === "ltc" && !ltcAccount.data) || (c === "doge" && !dogeAccount.data),
+  );
+  const totalText = incomplete ? "Unavailable" : priced.length === 0 ? "—" : formatFiat(total);
 
   return (
     <section className="px-4 pt-5">
