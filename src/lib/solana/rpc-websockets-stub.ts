@@ -1,14 +1,37 @@
 /**
- * Stub for `rpc-websockets`.
+ * HTTP-only stub for `rpc-websockets`.
  *
- * `@solana/web3.js` imports it only for its websocket subscription client.
- * This wallet talks to Solana exclusively over HTTP JSON-RPC via the
- * same-origin `/api/solana` proxy, and the real package has no Worker-safe
- * export condition, which breaks the Cloudflare build. Aliasing it here keeps
- * the HTTP paths working and makes subscriptions fail loudly if ever used.
+ * `@solana/web3.js` constructs a subscription client even for HTTP-only
+ * Connection reads. Construction must therefore be inert. Any actual attempt
+ * to connect or call the subscription channel still fails loudly. Aliasing
+ * the real package also avoids its non-Worker export condition.
  */
 export class CommonClient {
-  constructor() {
+  on(_event: string, _listener: (...args: never[]) => void): this {
+    return this;
+  }
+
+  once(_event: string, _listener: (...args: never[]) => void): this {
+    return this;
+  }
+
+  off(_event: string, _listener: (...args: never[]) => void): this {
+    return this;
+  }
+
+  removeListener(_event: string, _listener: (...args: never[]) => void): this {
+    return this;
+  }
+
+  connect(): never {
+    throw new Error("Solana websocket subscriptions are not supported in this wallet");
+  }
+
+  close(): void {
+    // No connection was opened.
+  }
+
+  async call(): Promise<never> {
     throw new Error("Solana websocket subscriptions are not supported in this wallet");
   }
 }

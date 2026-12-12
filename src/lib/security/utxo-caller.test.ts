@@ -1,6 +1,7 @@
 import { SECURITY_HEADERS } from "./headers";
 import { describe, expect, it } from "vitest";
-import { isAllowedUtxoCaller } from "./utxo-caller";
+import { isAllowedCaller, isAllowedUtxoCaller } from "./utxo-caller";
+import { isAllowedCaller as isPartnerCaller } from "./proxy-guard";
 function request(headers: Record<string, string>) {
   return new Request("https://beekeeper.money/api/utxo/btc/address/test", {
     headers: { host: "beekeeper.money", ...headers },
@@ -9,6 +10,11 @@ function request(headers: Record<string, string>) {
 describe("UTXO caller evidence without referrers", () => {
   it("accepts browser same-origin fetches with neither Origin nor Referer", () => {
     expect(isAllowedUtxoCaller(request({ "sec-fetch-site": "same-origin" }))).toBe(true);
+  });
+  it("uses the identical policy for every relay", () => {
+    const browserRequest = request({ "sec-fetch-site": "same-origin" });
+    expect(isAllowedCaller(browserRequest)).toBe(true);
+    expect(isPartnerCaller(browserRequest)).toBe(true);
   });
   it.each(["same-site", "cross-site", "none", "", "Same-Origin"])(
     "does not trust fetch-site %s alone",

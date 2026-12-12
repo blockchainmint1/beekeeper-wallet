@@ -1,6 +1,6 @@
 /** Same-origin JSON-RPC proxy for Solana mainnet. */
 import { createFileRoute } from "@tanstack/react-router";
-import { TRUSTED_CALLER_HOSTS } from "@/lib/native/origins";
+import { isAllowedCaller } from "@/lib/security/utxo-caller";
 
 const UPSTREAM = "https://api.mainnet-beta.solana.com";
 const ALLOWED = new Set([
@@ -15,20 +15,6 @@ const ALLOWED = new Set([
   "getAccountInfo",
   "getMultipleAccounts",
 ]);
-
-function isAllowedCaller(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const referer = request.headers.get("referer");
-  const host = request.headers.get("host") ?? "";
-  const source = origin ?? (referer ? (() => { try { return new URL(referer).origin; } catch { return null; } })() : null);
-  if (!source) return false;
-  let sourceHost = "";
-  try { sourceHost = new URL(source).host; } catch { return false; }
-  if (sourceHost === host) return true;
-  if (["capacitor://localhost", "ionic://localhost", "https://localhost"].includes(source)) return true;
-  if (TRUSTED_CALLER_HOSTS.has(sourceHost)) return true;
-  return process.env.NODE_ENV !== "production" && sourceHost.endsWith(".lovable.app");
-}
 
 export const Route = createFileRoute("/api/solana")({
   server: {

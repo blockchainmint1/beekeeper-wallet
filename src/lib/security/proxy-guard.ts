@@ -9,34 +9,7 @@
  * - safePartnerUrl: https, trusted host, default port, no credentials, no
  *   dot-segments or encoded separators in the path.
  */
-import { TRUSTED_CALLER_HOSTS } from "@/lib/native/origins";
-
-export function isAllowedCaller(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const referer = request.headers.get("referer");
-  let source: string | null = origin;
-  if (!source && referer) {
-    try {
-      source = new URL(referer).origin;
-    } catch {
-      return false;
-    }
-  }
-  if (!source) return false;
-  let sourceHost = "";
-  try {
-    sourceHost = new URL(source).host;
-  } catch {
-    return false;
-  }
-  const host = request.headers.get("host") ?? "";
-  if (sourceHost && sourceHost === host) return true;
-  // Existing Android installs (frozen) use these shell origins.
-  if (source === "capacitor://localhost" || source === "https://localhost") return true;
-  if (TRUSTED_CALLER_HOSTS.has(sourceHost)) return true;
-  if (process.env.NODE_ENV !== "production" && sourceHost.endsWith(".lovable.app")) return true;
-  return false;
-}
+export { isAllowedCaller } from "./utxo-caller";
 
 export function makeRateLimiter(max: number, windowMs = 60_000) {
   const buckets = new Map<string, { count: number; resetAt: number }>();

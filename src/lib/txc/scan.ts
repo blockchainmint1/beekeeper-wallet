@@ -101,13 +101,8 @@ function writeHint(root: BIP32Interface, kind: AddressKind, extUsed: number, int
 const BATCH = 8;
 
 async function isUsed(address: string): Promise<boolean> {
-  try {
-    const stats = await getAddressStats(address);
-    return stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0;
-  } catch {
-    // Network error — treat as unused to avoid infinite loops; UI surfaces the error.
-    return false;
-  }
+  const stats = await getAddressStats(address);
+  return stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0;
 }
 
 async function scanChain(
@@ -202,9 +197,6 @@ async function scanSingleKind(
   } else {
     [ext, int] = await Promise.all([scanChain(root, kind, 0), scanChain(root, kind, 1)]);
   }
-  writeHint(root, kind, ext.firstUnusedIndex, int.firstUnusedIndex);
-
-
   // Pull UTXOs only from addresses up to firstUnusedIndex on each chain.
   const usedExt = ext.all.slice(0, Math.max(ext.firstUnusedIndex, 1));
   const usedInt = int.all.slice(0, Math.max(int.firstUnusedIndex, 1));
@@ -219,13 +211,7 @@ async function scanSingleKind(
     for (let i = 0; i < addrs.length; i += BATCH) {
       const slice = addrs.slice(i, i + BATCH);
       const results = await Promise.all(
-        slice.map(async (d) => {
-          try {
-            return { d, raw: await getAddressUtxos(d.address) };
-          } catch {
-            return { d, raw: [] as MempoolUtxo[] };
-          }
-        }),
+        slice.map(async (d) => ({ d, raw: await getAddressUtxos(d.address) })),
       );
       perAddress.push(...results);
     }
@@ -255,11 +241,7 @@ async function scanSingleKind(
         const slice = pending.slice(i, i + BATCH);
         await Promise.all(
           slice.map(async (p) => {
-            try {
-              p.utxo.nonWitnessUtxoHex = await getTxHexCached(p.utxo.txid);
-            } catch {
-              p.utxo.nonWitnessUtxoHex = undefined;
-            }
+            p.utxo.nonWitnessUtxoHex = await getTxHexCached(p.utxo.txid);
           }),
         );
       }
@@ -300,6 +282,9 @@ async function scanSingleKind(
   const nextChangeIdx = int.firstUnusedIndex;
   const nextReceive = deriveAddress(root, kind, 0, nextRecvIdx);
   const nextChange = deriveAddress(root, kind, 1, nextChangeIdx);
+
+  // Only commit discovery hints after every required read succeeds.
+  writeHint(root, kind, ext.firstUnusedIndex, int.firstUnusedIndex);
 
   return {
     external: usedExt,
@@ -349,27 +334,18 @@ export async function scanAccount(
             ...Array.from({ length: PROBE_WINDOW }, (_, i) => deriveAddress(root, k, 0, i)),
             deriveAddress(root, k, 1, 0),
           ];
-          let anyUsed = false;
-          try {
-            const results = await Promise.all(
-              candidates.map(async (d) => {
-                const stats = await getAddressStats(d.address);
-                return stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0;
-              }),
-            );
-            anyUsed = results.some(Boolean);
-          } catch {
-            return null;
-          }
+          const results = await Promise.all(
+            candidates.map(async (d) => {
+              const stats = await getAddressStats(d.address);
+              return stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0;
+            }),
+          );
+          const anyUsed = results.some(Boolean);
           if (!anyUsed) return null;
         }
       }
 
-      try {
-        return { kind: k, snap: await scanSingleKind(root, k, opts) };
-      } catch {
-        return null;
-      }
+      return { kind: k, snap: await scanSingleKind(root, k, opts) };
     }),
   );
 

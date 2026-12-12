@@ -129,4 +129,10 @@ There will never be an iOS version. Removed the iOS native project, the iOS buil
 - [x] Accept browser same-origin evidence without changing referrer privacy or trusted-origin rules
 - [x] Reject incomplete scans and remove false-zero/empty-activity displays on affected screens
 - [x] Verify regression tests and browser recovery; prepare auditor handoff
-- [ ] Publish after BeeKeeper auditor approval — waits on independent review
+- [x] Independent auditor cleared commit `bc6e4e6` for publication; publish requested
+- [x] Share the browser caller check across relays and make Tron history failures visible
+- [x] Remove remaining false zeros across wallet screens and distinguish first loading from unavailable
+- [x] Reject malformed explorer replies instead of treating them as empty wallets
+- [x] Fix Solana's browser HTTP endpoint and keep its unused subscription client dormant
+- [x] Run 199 regression tests plus real browser relay, failure, recovery and retention checks
+- [ ] Send the follow-up handoff to the independent auditor; publish after their review

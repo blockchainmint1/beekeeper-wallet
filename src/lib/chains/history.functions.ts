@@ -182,7 +182,8 @@ async function fetchTransfers(
   const result = (await rpc(url, "alchemy_getAssetTransfers", params)) as {
     transfers?: AlchemyTransfer[];
   };
-  return result.transfers ?? [];
+  if (!result || !Array.isArray(result.transfers)) throw new Error("Malformed transfer history reply");
+  return result.transfers;
 }
 
 // -------------------- BSC via NOWNodes Blockbook --------------------
@@ -223,7 +224,7 @@ function scaledWei(raw: string, decimals: number): string {
     const frac = (v % d).toString().padStart(decimals, "0").replace(/0+$/, "");
     return frac ? `${whole}.${frac}` : whole.toString();
   } catch {
-    return "0";
+    throw new Error("Malformed transfer amount");
   }
 }
 
@@ -239,23 +240,22 @@ async function fetchBscHistory(address: string): Promise<EvmTransfer[]> {
     apiKey,
     `/api/v2/address/${address}?details=txslight&pageSize=25`,
   )) as { transactions?: (string | { txid?: string })[] };
-  const txids = (Array.isArray(addrBody?.transactions) ? addrBody.transactions! : [])
+  if (!Array.isArray(addrBody?.transactions)) throw new Error("Malformed BSC address history reply");
+  const txids = addrBody.transactions
     .map((t) => (typeof t === "string" ? t : t?.txid))
     .filter((t): t is string => typeof t === "string" && t.length > 0)
     .slice(0, 25);
   if (txids.length === 0) return [];
 
-  // Step 2: fetch each tx for value/token detail (best-effort, parallel).
-  const results = await Promise.allSettled(
+  // Every requested transaction must read successfully; partial history is not empty history.
+  const results = await Promise.all(
     txids.map((id) => blockbookJson(base, apiKey, `/api/v2/tx/${id}`)),
   );
 
   const rows: EvmTransfer[] = [];
-  for (const r of results) {
-    if (r.status !== "fulfilled") continue;
-    const tx = r.value as BlockbookTx;
-    if (!tx?.txid) continue;
-    try {
+  for (const value of results) {
+    const tx = value as BlockbookTx;
+    if (!tx?.txid) throw new Error("Malformed BSC transaction reply");
     const timestamp = tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null;
 
     // Native BNB movement.
@@ -331,10 +331,6 @@ async function fetchBscHistory(address: string): Promise<EvmTransfer[]> {
         spamReason: reason,
       });
     }
-    } catch {
-      // One malformed tx shouldn't blank out the whole activity list.
-      continue;
-    }
   }
 
   return rows.sort((a, b) => b.blockNum - a.blockNum).slice(0, 50);
@@ -352,9 +348,7 @@ export const getEvmHistory = createServerFn({ method: "POST" })
       try {
         return { transfers: await fetchZcuHistory(data.address), supported: true };
       } catch {
-        // Explorer unreachable (outage / TLS) — tell the UI instead of
-        // pretending the address has no history.
-        return { transfers: [], supported: true, unavailable: true };
+        throw new Error("Zero Chill activity is unavailable");
       }
     }
 
@@ -364,7 +358,7 @@ export const getEvmHistory = createServerFn({ method: "POST" })
       try {
         return { transfers: await fetchBscHistory(data.address), supported: true };
       } catch {
-        return { transfers: [], supported: true, unavailable: true };
+        throw new Error("BNB Chain activity is unavailable");
       }
     }
 
@@ -414,6 +408,6 @@ export const getEvmHistory = createServerFn({ method: "POST" })
       const list = [...map.values()].sort((a, b) => b.blockNum - a.blockNum).slice(0, 50);
       return { transfers: list, supported: true };
     } catch {
-      return { transfers: [], supported: true };
+      throw new Error(`${data.chain} activity is unavailable`);
     }
   });

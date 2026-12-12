@@ -5,7 +5,7 @@
  * Allowed chains: eth, bsc, base.
  */
 import { createFileRoute } from "@tanstack/react-router";
-import { TRUSTED_CALLER_HOSTS } from "@/lib/native/origins";
+import { isAllowedCaller } from "@/lib/security/utxo-caller";
 
 const UPSTREAM: Record<string, (key: string) => string> = {
   eth: (k) => `https://eth-mainnet.g.alchemy.com/v2/${k}`,
@@ -48,47 +48,6 @@ const ALLOWED = new Set([
 ]);
 
 type RpcCall = { jsonrpc: "2.0"; id: number | string; method: string; params?: unknown };
-
-/**
- * Returns true if the request originates from our own web app or from the
- * Capacitor-wrapped mobile shell. Blocks anonymous internet callers from
- * draining the Alchemy quota through our key.
- */
-function isAllowedCaller(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const referer = request.headers.get("referer");
-  const host = request.headers.get("host") ?? "";
-  const source = origin ?? (referer ? new URL(referer).origin : null);
-  // No Origin/Referer at all → not a browser fetch from a real page. Reject.
-  if (!source) return false;
-
-  let sourceHost = "";
-  try {
-    sourceHost = new URL(source).host;
-  } catch {
-    return false;
-  }
-
-  // Same-origin web requests.
-  if (sourceHost && sourceHost === host) return true;
-
-  // Capacitor / Ionic native shells use these origins on iOS / Android.
-  // capacitor://localhost (iOS), https://localhost (Android), ionic://localhost
-  if (source === "capacitor://localhost") return true;
-  if (source === "ionic://localhost") return true;
-  if (source === "https://localhost") return true;
-
-  // Allowlist our published web origins.
-  if (TRUSTED_CALLER_HOSTS.has(sourceHost)) return true;
-
-  // Lovable preview subdomains are DEV-only. In production this wildcard is a
-  // broad hole (anyone can host a *.lovable.app page), so gate it out.
-  if (process.env.NODE_ENV !== "production" && sourceHost.endsWith(".lovable.app")) {
-    return true;
-  }
-
-  return false;
-}
 
 // -------------------- Coarse per-IP rate limiting --------------------
 // This proxy fronts a metered Alchemy key. The origin check above is only

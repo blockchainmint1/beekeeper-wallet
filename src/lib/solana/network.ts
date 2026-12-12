@@ -7,6 +7,11 @@ import { deriveSolanaAddress } from "./derive";
 export { deriveSolanaAddress };
 export const SOLANA_RPC = "/api/solana";
 export const SOLANA_EXPLORER = "https://solscan.io";
+
+/** web3.js requires an absolute HTTP(S) endpoint even though fetch accepts relative URLs. */
+export function solanaRpcEndpoint(origin: string): string {
+  return SOLANA_RPC.startsWith("http") ? SOLANA_RPC : new URL(SOLANA_RPC, origin).toString();
+}
 export const LAMPORTS_PER_SOL = 1_000_000_000;
 /** Conservative rent-free reserve for the small system-transfer network fee. */
 export const SOLANA_FEE_RESERVE_LAMPORTS = 10_000;

@@ -1,6 +1,6 @@
 import { TRUSTED_CALLER_HOSTS } from "@/lib/native/origins";
 
-export function isAllowedUtxoCaller(request: Request): boolean {
+export function isAllowedCaller(request: Request): boolean {
   // Browser-managed evidence permits same-origin reads without exposing referrers.
   // This is quota/caller protection, not authentication of non-browser clients.
   if (request.headers.get("sec-fetch-site") === "same-origin") return true;
@@ -31,4 +31,7 @@ function safeOrigin(url: string): string | null {
     return null;
   }
 }
+
+// Keep the established UTXO import name while all relays share one policy.
+export const isAllowedUtxoCaller = isAllowedCaller;
 

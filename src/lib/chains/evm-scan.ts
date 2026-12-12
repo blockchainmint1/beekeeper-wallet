@@ -51,12 +51,13 @@ export interface EvmScanInput {
 }
 
 function asBigInt(v: unknown): bigint {
-  return typeof v === "bigint" ? v : 0n;
+  if (typeof v !== "bigint") throw new Error("Balance reply was missing a numeric result");
+  return v;
 }
 
 /**
  * Read native + token balances for every address in one multicall.
- * Individual failures degrade to 0 rather than failing the whole page.
+ * Any failed or malformed balance read fails the scan: partial data is never zero.
  */
 export async function scanEvmAddresses(
   chain: EvmChainId,
@@ -88,19 +89,22 @@ export async function scanEvmAddresses(
   })) as ReadonlyArray<{ status: "success" | "failure"; result?: unknown }>;
 
   const perAddress = 1 + tokens.length;
+  if (results.length !== contracts.length || results.some((r) => r.status !== "success")) {
+    throw new Error(`Incomplete ${chain} balance scan; no balances were inferred`);
+  }
   return addresses.map((a, i) => {
     const base = i * perAddress;
-    const nativeRes = results[base];
+    const nativeRes = results[base]!;
     const row: EvmScanRow = {
       index: a.index,
       path: a.path,
       address: a.address,
-      native: nativeRes?.status === "success" ? asBigInt(nativeRes.result) : 0n,
+      native: asBigInt(nativeRes.result),
       tokens: {},
     };
     tokens.forEach((t, j) => {
-      const r = results[base + 1 + j];
-      row.tokens[t.symbol] = r?.status === "success" ? asBigInt(r.result) : 0n;
+      const r = results[base + 1 + j]!;
+      row.tokens[t.symbol] = asBigInt(r.result);
     });
     return row;
   });

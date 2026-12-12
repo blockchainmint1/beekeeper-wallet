@@ -273,7 +273,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(account.data?.external ?? []), ...(account.data?.internal ?? [])].map((a) =>
-          getAddressTxs(a.address).catch(() => [] as MempoolTx[]),
+          getAddressTxs(a.address),
         ),
       );
       const map = new Map<string, MempoolTx>();
@@ -409,7 +409,7 @@ function WalletHome() {
     queryFn: async () => {
       const all = await Promise.all(
         [...(iskAccount.data?.external ?? []), ...(iskAccount.data?.internal ?? [])].map((a) =>
-          getIskAddressTxs(a.address).catch(() => [] as IskMempoolTx[]),
+          getIskAddressTxs(a.address),
         ),
       );
       const map = new Map<string, IskMempoolTx>();
@@ -536,7 +536,7 @@ function WalletHome() {
   const tronTokenRows = TRC20_TOKENS.map((t, i) => ({
     symbol: t.symbol,
     decimals: t.decimals,
-    amount: tron.tokens[i]?.data ?? 0n,
+    amount: tron.tokens[i]?.data ?? null,
   }));
 
   // Solana native SOL data. The Ed25519 keypair is created only while unlocked.
@@ -706,9 +706,11 @@ function WalletHome() {
           key: `c:${c}`,
           label: getChainLabel(c),
           sub: agg ? [`20 addresses`, ...stableParts].join(" · ") : undefined,
-          amountText: `${wei != null ? formatEth(wei) : "0"} ${m.nativeSymbol}`,
+          amountText: wei != null
+            ? `${formatEth(wei)} ${m.nativeSymbol}`
+            : evmBalances[idx]?.isLoading ? "…" : "Unavailable",
           fiatText: usd != null ? formatFiat(usd) : null,
-          loading: evmBalances[idx]?.isLoading ?? true,
+          loading: (evmBalances[idx]?.isLoading ?? true) || (evmTotals[c]?.loading ?? false),
           selected,
           onSelect: select,
           onDetails: () => setTileOpen(c),
@@ -719,37 +721,39 @@ function WalletHome() {
         };
       }
       if (c === "tron") {
-        const sun = tron.balance.data ?? 0;
+        const sun = tron.balance.data ?? null;
         const px = tron.price.data?.usd ?? null;
+        const usd = sun != null && px != null ? sunToTrx(sun) * px : null;
         return {
           key: "c:tron",
           label: getChainLabel("tron"),
-          amountText: formatTrx(sun),
-          fiatText: px != null ? formatFiat(sunToTrx(sun) * px) : null,
+          amountText: sun != null ? formatTrx(sun) : tron.balance.isLoading ? "…" : "Unavailable",
+          fiatText: usd != null ? formatFiat(usd) : null,
           loading: tron.balance.isLoading,
           selected,
           onSelect: select,
           onDetails: () => setTileOpen("tron"),
           chain: "tron",
-          usd: px != null ? sunToTrx(sun) * px : null,
-          coinAmount: sunToTrx(sun),
+          usd,
+          coinAmount: sun != null ? sunToTrx(sun) : null,
           ticker: "TRX",
         };
       }
-      const lam = solana.balance.data ?? 0;
+      const lam = solana.balance.data ?? null;
       const solPx = allPrices.data?.prices?.SOL ?? null;
+      const usd = lam != null && solPx != null ? (lam / 1e9) * solPx : null;
       return {
         key: "c:solana",
         label: getChainLabel("solana"),
-        amountText: `${formatSol(lam)} SOL`,
-        fiatText: solPx != null ? formatFiat((lam / 1e9) * solPx) : null,
+        amountText: lam != null ? `${formatSol(lam)} SOL` : solana.balance.isLoading ? "…" : "Unavailable",
+        fiatText: usd != null ? formatFiat(usd) : null,
         loading: solana.balance.isLoading,
         selected,
         onSelect: select,
         onDetails: () => setTileOpen("solana"),
         chain: "solana",
-        usd: solPx != null ? (lam / 1e9) * solPx : null,
-        coinAmount: lam / 1e9,
+        usd,
+        coinAmount: lam != null ? lam / 1e9 : null,
         ticker: "SOL",
       };
 
@@ -810,7 +814,7 @@ function WalletHome() {
         if (c in UTXO) {
           const u = UTXO[c as UtxoChain];
           const meta = WATCH_CHAIN_META[c as UtxoChain];
-          if (u.priceUsd != null) sum += meta.toCoin(u.q.data?.balanceSats ?? 0) * u.priceUsd;
+          if (u.q.data && u.priceUsd != null) sum += meta.toCoin(u.q.data.balanceSats) * u.priceUsd;
           if (c === "txc") sum += tsdUsd;
           continue;
         }
@@ -825,11 +829,11 @@ function WalletHome() {
         }
         if (c === "tron") {
           const px = tron.price.data?.usd ?? null;
-          if (px != null) sum += sunToTrx(tron.balance.data ?? 0) * px;
+          if (tron.balance.data != null && px != null) sum += sunToTrx(tron.balance.data) * px;
           continue;
         }
         const solPx = allPrices.data?.prices?.SOL ?? null;
-        if (solPx != null) sum += ((solana.balance.data ?? 0) / 1e9) * solPx;
+        if (solana.balance.data != null && solPx != null) sum += (solana.balance.data / 1e9) * solPx;
         continue;
       }
       const entry = slot.kind === "watch" ? slot.watch : slot.wif;
@@ -841,10 +845,33 @@ function WalletHome() {
       const px = watchPriceUsd(entry.chain);
       if (sats != null && px != null) sum += meta.toCoin(sats) * px;
     }
-    const incomplete = enabled.some((c) =>
-      (c === "btc" || c === "ltc" || c === "doge") && !UTXO[c].q.data,
-    );
-    return { text: incomplete ? "Unavailable" : priced === 0 ? "—" : formatFiat(sum), loading };
+    const incomplete = slots.some((slot) => {
+      if (slot.kind === "chain") {
+        const c = slot.chain;
+        if (c in UTXO) {
+          const q = UTXO[c as UtxoChain].q;
+          return (q.isError && !q.data) || (c === "txc" && tsdTotal.isError && !tsdTotal.data);
+        }
+        if (c in EVM_CHAINS) {
+          const idx = evmEnabled.indexOf(c as EvmChainId);
+          const q = evmBalances[idx];
+          const aggregate = evmTotals[c];
+          return (q?.isError && !q.data) || (aggregate?.error && !aggregate.data);
+        }
+        if (c === "tron") return tron.balance.isError && !tron.balance.data;
+        return solana.balance.isError && !solana.balance.data;
+      }
+      const entry = slot.kind === "watch" ? slot.watch : slot.wif;
+      const list = slot.kind === "watch" ? watchList : wifList;
+      const stats = slot.kind === "watch" ? watchStats : wifStats;
+      const q = stats[list.findIndex((x) => x.id === entry.id)];
+      return q?.isError && !q.data;
+    });
+    if (tsdTotal.isLoading) loading = true;
+    return {
+      text: incomplete ? "Unavailable" : loading ? "…" : priced === 0 ? "—" : formatFiat(sum),
+      loading,
+    };
   })();
 
   const refreshAll = async () => {
@@ -1019,7 +1046,8 @@ function WalletHome() {
     ltcTxs.isLoading ||
     dogeTxs.isLoading ||
     tronHistory.isLoading ||
-    evmHistories.some((q) => q.isLoading);
+    evmHistories.some((q) => q.isLoading) ||
+    solana.history.isLoading;
 
   return (
     <main className="flex-1 flex flex-col min-h-0">
@@ -1051,8 +1079,16 @@ function WalletHome() {
 
           {/* Shared history across every supported chain */}
           <UnifiedActivity rows={activity} loading={activityLoading} error={
-            enabled.some((c) => (c === "btc" || c === "ltc" || c === "doge") && UTXO[c].q.isError) ||
-            btcTxs.isError || ltcTxs.isError || dogeTxs.isError
+            txs.isError ||
+            iskTxs.isError ||
+            btcTxs.isError ||
+            ltcTxs.isError ||
+            dogeTxs.isError ||
+            tronHistory.isError ||
+            solana.history.isError ||
+            evmHistories.some((q) => q.isError || q.data?.unavailable) ||
+            watchTxs.some((q) => q.isError) ||
+            wifTxs.some((q) => q.isError)
           } />
         </div>
 
@@ -1065,10 +1101,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="txc"
-          balanceText={`${formatTxc(account.data?.balanceSats ?? 0)} TXC`}
+          balanceText={account.data ? `${formatTxc(account.data.balanceSats)} TXC` : account.isLoading ? "…" : "Unavailable"}
           fiatText={
-            price.data?.usd != null
-              ? formatFiat(satsToTxc(account.data?.balanceSats ?? 0) * price.data.usd)
+            account.data && price.data?.usd != null
+              ? formatFiat(satsToTxc(account.data.balanceSats) * price.data.usd)
               : null
           }
           receiveAddress={account.data?.nextReceiveAddress ?? null}
@@ -1080,10 +1116,10 @@ function WalletHome() {
           open
           onClose={() => setTileOpen(null)}
           kind="isk"
-          balanceText={`${formatIsk(iskAccount.data?.balanceSats ?? 0)}`}
+          balanceText={iskAccount.data ? formatIsk(iskAccount.data.balanceSats) : iskAccount.isLoading ? "…" : "Unavailable"}
           fiatText={
-            iskPrice.data?.usd != null
-              ? formatFiat(satsToIsk(iskAccount.data?.balanceSats ?? 0) * iskPrice.data.usd)
+            iskAccount.data && iskPrice.data?.usd != null
+              ? formatFiat(satsToIsk(iskAccount.data.balanceSats) * iskPrice.data.usd)
               : null
           }
           receiveAddress={iskAccount.data?.nextReceiveAddress ?? null}
@@ -1141,10 +1177,10 @@ function WalletHome() {
           onClose={() => setTileOpen(null)}
           kind="tron"
           address={tronAddress}
-          balanceText={formatTrx(tron.balance.data ?? 0)}
+          balanceText={tron.balance.data != null ? formatTrx(tron.balance.data) : tron.balance.isLoading ? "…" : "Unavailable"}
           fiatText={
-            tron.price.data?.usd != null
-              ? formatFiat(sunToTrx(tron.balance.data ?? 0) * tron.price.data.usd)
+            tron.balance.data != null && tron.price.data?.usd != null
+              ? formatFiat(sunToTrx(tron.balance.data) * tron.price.data.usd)
               : null
           }
           txCount={null}
@@ -1156,8 +1192,8 @@ function WalletHome() {
           onClose={() => setTileOpen(null)}
           kind="solana"
           address={solanaAccount?.address ?? null}
-          balanceText={`${formatSol(solana.balance.data ?? 0)} SOL`}
-          fiatText={allPrices.data?.prices?.SOL != null ? formatFiat((solana.balance.data ?? 0) / 1e9 * allPrices.data.prices.SOL) : null}
+          balanceText={solana.balance.data != null ? `${formatSol(solana.balance.data)} SOL` : solana.balance.isLoading ? "…" : "Unavailable"}
+          fiatText={solana.balance.data != null && allPrices.data?.prices?.SOL != null ? formatFiat((solana.balance.data / 1e9) * allPrices.data.prices.SOL) : null}
           txCount={solana.history.data?.length ?? null}
         />
       )}
@@ -1172,7 +1208,7 @@ function WalletHome() {
             const idx = evmEnabled.indexOf(tileOpen as EvmChainId);
             const wei = evmBalances[idx]?.data ?? null;
             const sym = EVM_CHAINS[tileOpen as EvmChainId].nativeSymbol;
-            return `${wei != null ? formatEth(wei) : "0"} ${sym}`;
+            return wei != null ? `${formatEth(wei)} ${sym}` : "Unavailable";
           })()}
           fiatText={(() => {
             const idx = evmEnabled.indexOf(tileOpen as EvmChainId);
@@ -1346,9 +1382,11 @@ function TxcTile({
   onOpenDetails: () => void;
 }) {
   const [hidden] = useHideBalances();
-  const balanceUsd = priceUsd ? satsToTxc(balanceSats) * priceUsd : null;
-  const balText = loading ? "..." : formatTxcCompact(balanceSats);
-  const fiatText = balanceUsd != null ? formatFiat(balanceUsd) : "Price unavailable";
+  const balanceUsd = balanceSats != null && priceUsd != null ? satsToTxc(balanceSats) * priceUsd : null;
+  const balText = balanceSats != null ? formatTxcCompact(balanceSats) : loading ? "..." : "Unavailable";
+  const fiatText = balanceSats == null
+    ? loading ? "…" : "Unavailable"
+    : balanceUsd != null ? formatFiat(balanceUsd) : "Price unavailable";
   return (
     <button
       type="button"
@@ -1693,7 +1731,7 @@ function BtcForkTile({
   onOpenDetails,
 }: {
   variant: BtcForkVariant;
-  balanceSats: number;
+  balanceSats: number | null;
   loading: boolean;
   priceUsd: number | null;
   onRefresh: () => void;
@@ -1703,9 +1741,11 @@ function BtcForkTile({
 }) {
   const [hidden] = useHideBalances();
   const v = BTC_FORK_VARIANTS[variant];
-  const balanceUsd = priceUsd ? v.toCoin(balanceSats) * priceUsd : null;
-  const balText = loading ? "..." : v.formatCompact(balanceSats);
-  const fiatText = balanceUsd != null ? formatFiat(balanceUsd) : "Price unavailable";
+  const balanceUsd = balanceSats != null && priceUsd != null ? v.toCoin(balanceSats) * priceUsd : null;
+  const balText = balanceSats != null ? v.formatCompact(balanceSats) : loading ? "..." : "Unavailable";
+  const fiatText = balanceSats == null
+    ? loading ? "…" : "Unavailable"
+    : balanceUsd != null ? formatFiat(balanceUsd) : "Price unavailable";
   return (
     <button
       type="button"
@@ -1877,11 +1917,14 @@ function EvmTile({
   const meta = EVM_CHAINS[chainId];
   const balanceEth = balanceWei != null ? Number(balanceWei) / 1e18 : null;
   const balanceUsd = balanceEth != null && priceUsd != null ? balanceEth * priceUsd : null;
-  const rawEthText = balanceWei != null ? formatEth(balanceWei) : "0";
-  const compactEthText = compactNumberString(rawEthText, 10, 5);
-  const balText = loading ? "..." : `${compactEthText} ${meta.nativeSymbol}`;
-  const fiatText =
-    balanceUsd != null ? formatFiat(balanceUsd) : priceUsd == null ? "Price unavailable" : "—";
+  const rawEthText = balanceWei != null ? formatEth(balanceWei) : null;
+  const compactEthText = rawEthText != null ? compactNumberString(rawEthText, 10, 5) : null;
+  const balText = compactEthText != null
+    ? `${compactEthText} ${meta.nativeSymbol}`
+    : loading ? "..." : "Unavailable";
+  const fiatText = balanceWei == null
+    ? loading ? "…" : "Unavailable"
+    : balanceUsd != null ? formatFiat(balanceUsd) : priceUsd == null ? "Price unavailable" : "—";
 
   // Token balances on this chain (USDC/USDT are ~$1 stables — safe to treat as USD 1:1)
   const tokens = useTokensForChain(chainId);
@@ -1894,15 +1937,19 @@ function EvmTile({
     })),
   });
   const tokensUsd = tokens.reduce((sum, t, i) => {
-    const raw = tokenBalances[i]?.data ?? 0n;
-    if (raw <= 0n) return sum;
+    const raw = tokenBalances[i]?.data;
+    if (raw == null || raw <= 0n) return sum;
     const amt = Number(tokenAmountFromRaw(raw, t.decimals));
     // Stables are USD-pegged; if we ever add non-stable ERC-20s, price them here.
     return sum + amt;
   }, 0);
+  const tokensLoading = tokenBalances.some((q) => q?.isLoading && q.data == null);
+  const tokensUnavailable = tokenBalances.some((q) => q?.isError && q.data == null);
   const chainTotalUsd =
     balanceUsd != null || tokensUsd > 0 ? (balanceUsd ?? 0) + tokensUsd : null;
-  const chainTotalText = chainTotalUsd != null ? formatFiat(chainTotalUsd) : "—";
+  const chainTotalText = balanceWei == null || tokensUnavailable
+    ? loading ? "…" : "Unavailable"
+    : tokensLoading ? "…" : chainTotalUsd != null ? formatFiat(chainTotalUsd) : "—";
 
   return (
     <button
@@ -2052,7 +2099,9 @@ function EvmActivity({
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold">
-                      {q?.isLoading && q?.data == null ? "…" : Number(amt).toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                      {q?.data == null
+                        ? q?.isLoading ? "…" : q?.isError ? "Unavailable" : "0"
+                        : Number(amt).toLocaleString(undefined, { maximumFractionDigits: 4 })}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {q?.data == null && q?.isError ? "unavailable" : isStable ? formatFiat(Number(amt)) : "—"}
@@ -2139,12 +2188,18 @@ function EvmActivity({
             })}
           </ul>
         )}
-        {history.isLoading ? (
+        {history.isLoading && !history.data ? (
           <div className="space-y-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-16 rounded-lg bg-muted/40 animate-pulse" />
             ))}
           </div>
+        ) : history.isError && !history.data ? (
+          <Card>
+            <CardContent className="pt-6 text-sm text-muted-foreground">
+              Couldn&apos;t reach {meta.name} activity. Previously loaded rows are kept when available.
+            </CardContent>
+          </Card>
         ) : !history.data?.supported ? (
           <Card>
             <CardContent className="pt-6 text-sm text-muted-foreground">

@@ -244,7 +244,9 @@ export function EvmDerivedAddresses({ chainId }: { chainId: EvmChainId }) {
             <p className="text-sm font-semibold">
               {scan.isLoading
                 ? "…"
-                : hidden
+                : scan.isError && !scan.data
+                  ? "Unavailable"
+                  : hidden
                   ? maskAmount("0.0")
                   : `${formatEth(totals.native)} ${meta.nativeSymbol}${
                       totals.usd > 0 ? ` + ${formatFiat(totals.usd)}` : ""

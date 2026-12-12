@@ -7,6 +7,7 @@
  * knowingly temporary — see plan/instructions.
  */
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
+import { replyAmount, replyArray, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { DOGE_BLOCKBOOK_API, DOGE_EXPLORER_BASE } from "./network";
 
 export interface MempoolAddressStats {
@@ -62,21 +63,27 @@ type BbAddrBasic = {
 };
 
 export async function getAddressStats(address: string): Promise<MempoolAddressStats> {
-  const raw = await getJson<BbAddrBasic>(`/address/${address}?details=basic`);
-  const totalReceived = Number(raw.totalReceived ?? "0");
-  const totalSent = Number(raw.totalSent ?? "0");
-  const unconf = Number(raw.unconfirmedBalance ?? "0");
+  const raw = replyObject(
+    await getJson<unknown>(`/address/${address}?details=basic`),
+    `doge /address/${address}`,
+  ) as BbAddrBasic;
+  const label = `doge /address/${address}`;
+  const totalReceived = replyAmount(raw.totalReceived, `${label}.totalReceived`);
+  const totalSent = replyAmount(raw.totalSent, `${label}.totalSent`);
+  const unconf = replyAmount(raw.unconfirmedBalance, `${label}.unconfirmedBalance`);
+  replyNumber(raw.txs, `${label}.txs`);
+  replyNumber(raw.unconfirmedTxs, `${label}.unconfirmedTxs`);
   return {
     address,
     chain_stats: {
       funded_txo_sum: totalReceived,
       spent_txo_sum: totalSent,
-      tx_count: raw.txs ?? 0,
+      tx_count: raw.txs!,
     },
     mempool_stats: {
       funded_txo_sum: Math.max(0, unconf),
       spent_txo_sum: Math.max(0, -unconf),
-      tx_count: raw.unconfirmedTxs ?? 0,
+      tx_count: raw.unconfirmedTxs!,
     },
   };
 }
@@ -135,10 +142,13 @@ function mapTx(raw: BbTx): MempoolTx {
 }
 
 export async function getAddressTxs(address: string): Promise<MempoolTx[]> {
-  const raw = await getJson<{ transactions?: BbTx[] }>(
-    `/address/${address}?details=txs&pageSize=50`,
+  const raw = replyObject(
+    await getJson<unknown>(`/address/${address}?details=txs&pageSize=50`),
+    `doge /address/${address}/txs`,
   );
-  return (raw.transactions ?? []).map(mapTx);
+  return replyArray(raw.transactions, `doge /address/${address}/txs.transactions`).map((row) =>
+    mapTx(replyObject(row, `doge /address/${address}/tx`) as BbTx),
+  );
 }
 
 type BbUtxo = {
@@ -150,16 +160,22 @@ type BbUtxo = {
 };
 
 export async function getAddressUtxos(address: string): Promise<MempoolUtxo[]> {
-  const raw = await getJson<BbUtxo[]>(`/utxo/${address}`);
-  return raw.map((u) => ({
-    txid: u.txid,
-    vout: u.vout,
-    value: Number(u.value),
-    status: {
-      confirmed: !!u.height && u.height > 0,
-      block_height: u.height,
-    },
-  }));
+  const raw = replyArray(await getJson<unknown>(`/utxo/${address}`), `doge /utxo/${address}`);
+  return raw.map((entry) => {
+    const label = `doge /utxo/${address}`;
+    const u = replyObject(entry, label) as BbUtxo;
+    if (typeof u.txid !== "string") throw new Error(`${label}: missing txid`);
+    replyNumber(u.vout, `${label}.vout`);
+    return {
+      txid: u.txid,
+      vout: u.vout,
+      value: replyAmount(u.value, `${label}.value`),
+      status: {
+        confirmed: !!u.height && u.height > 0,
+        block_height: u.height,
+      },
+    };
+  });
 }
 
 export async function getTxHex(txid: string): Promise<string> {

@@ -212,7 +212,7 @@ export function PortfolioSummary() {
             : dogePrice.data?.usd) ?? null;
 
   const rows = useMemo(() => {
-    const out: { usd: number | null; loading: boolean }[] = [];
+    const out: { usd: number | null; loading: boolean; unavailable: boolean }[] = [];
     const utxo = {
       txc: { q: account, toCoin: satsToTxc },
       isk: { q: iskAccount, toCoin: satsToIsk },
@@ -230,6 +230,7 @@ export function PortfolioSummary() {
         out.push({
           usd: sats != null && px != null ? u.toCoin(sats) * px : null,
           loading: u.q.isLoading,
+          unavailable: u.q.isError && !u.q.data,
         });
         continue;
       }
@@ -242,6 +243,7 @@ export function PortfolioSummary() {
         out.push({
           usd: amount != null && px != null ? amount * px : null,
           loading: !!q?.isLoading,
+          unavailable: !!q?.isError && q.data == null,
         });
         continue;
       }
@@ -252,6 +254,7 @@ export function PortfolioSummary() {
         out.push({
           usd: amount != null && px != null ? amount * px : null,
           loading: tron.balance.isLoading,
+          unavailable: tron.balance.isError && tron.balance.data == null,
         });
         continue;
       }
@@ -262,6 +265,7 @@ export function PortfolioSummary() {
         out.push({
           usd: amount != null && px != null ? amount * px : null,
           loading: solana.balance.isLoading,
+          unavailable: solana.balance.isError && solana.balance.data == null,
         });
       }
     }
@@ -273,6 +277,7 @@ export function PortfolioSummary() {
       out.push({
         usd: sats != null && px != null ? m.toCoin(sats) * px : null,
         loading: !!watchStats[i]?.isLoading,
+        unavailable: !!watchStats[i]?.isError && watchStats[i]?.data == null,
       });
     });
 
@@ -283,6 +288,7 @@ export function PortfolioSummary() {
       out.push({
         usd: sats != null && px != null ? m.toCoin(sats) * px : null,
         loading: !!wifStats[i]?.isLoading,
+        unavailable: !!wifStats[i]?.isError && wifStats[i]?.data == null,
       });
     });
 
@@ -292,11 +298,20 @@ export function PortfolioSummary() {
     enabled,
     account.data,
     account.isLoading,
+    account.isError,
     iskAccount.data,
+    iskAccount.isLoading,
+    iskAccount.isError,
     btcAccount.data,
+    btcAccount.isLoading,
+    btcAccount.isError,
     ltcAccount.data,
+    ltcAccount.isLoading,
+    ltcAccount.isError,
     dogeAccount.data,
-    evmBalances.map((q) => String(q.data ?? "")).join(","),
+    dogeAccount.isLoading,
+    dogeAccount.isError,
+    evmBalances.map((q) => `${String(q.data ?? "")}:${q.isLoading}:${q.isError}`).join(","),
     allPrices.data,
     price.data,
     iskPrice.data,
@@ -304,21 +319,27 @@ export function PortfolioSummary() {
     ltcPrice.data,
     dogePrice.data,
     tron.balance.data,
+    tron.balance.isLoading,
+    tron.balance.isError,
     tron.price.data,
     solana.balance.data,
+    solana.balance.isLoading,
+    solana.balance.isError,
     watchList,
-    watchStats.map((q) => (q.data ? "1" : "0")).join(""),
+    watchStats.map((q) => `${q.data ? "1" : "0"}:${q.isLoading}:${q.isError}`).join(","),
     wifList,
-    wifStats.map((q) => (q.data ? "1" : "0")).join(""),
+    wifStats.map((q) => `${q.data ? "1" : "0"}:${q.isLoading}:${q.isError}`).join(","),
   ]);
 
   const priced = rows.filter((r) => r.usd != null);
   const total = priced.reduce((s, r) => s + (r.usd ?? 0), 0);
   const stillLoading = rows.some((r) => r.loading);
-  const incomplete = enabled.some((c) =>
-    (c === "btc" && !btcAccount.data) || (c === "ltc" && !ltcAccount.data) || (c === "doge" && !dogeAccount.data),
-  );
-  const totalText = incomplete ? "Unavailable" : priced.length === 0 ? "—" : formatFiat(total);
+  const incomplete = rows.some((r) => r.unavailable);
+  const totalText = incomplete
+    ? "Unavailable"
+    : stillLoading
+      ? "…"
+      : priced.length === 0 ? "—" : formatFiat(total);
 
   return (
     <section className="px-4 pt-5">

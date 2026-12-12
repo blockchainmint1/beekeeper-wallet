@@ -9,7 +9,7 @@
  * make the proxy act as a signing service is allowed (Tron signs locally).
  */
 import { createFileRoute } from "@tanstack/react-router";
-import { TRUSTED_CALLER_HOSTS } from "@/lib/native/origins";
+import { isAllowedCaller } from "@/lib/security/utxo-caller";
 import { joinUnderBase, safeProxyPath } from "@/lib/security/proxy-path";
 
 const UPSTREAM = "https://api.trongrid.io";
@@ -31,39 +31,6 @@ function allowedPath(path: string): boolean {
   const p = path.replace(/^\/+/, "");
   if (ALLOWED_EXACT.includes(p)) return true;
   return ALLOWED_PREFIXES.some((prefix) => p.startsWith(prefix));
-}
-
-function safeOrigin(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
-
-function isAllowedCaller(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const referer = request.headers.get("referer");
-  const host = request.headers.get("host") ?? "";
-  const source = origin ?? (referer ? safeOrigin(referer) : null);
-  if (!source) return false;
-  let sourceHost = "";
-  try {
-    sourceHost = new URL(source).host;
-  } catch {
-    return false;
-  }
-  if (sourceHost && sourceHost === host) return true;
-  if (
-    source === "capacitor://localhost" ||
-    source === "ionic://localhost" ||
-    source === "https://localhost"
-  ) {
-    return true;
-  }
-  if (TRUSTED_CALLER_HOSTS.has(sourceHost)) return true;
-  if (process.env.NODE_ENV !== "production" && sourceHost.endsWith(".lovable.app")) return true;
-  return false;
 }
 
 async function forward(request: Request, path: string, search: string): Promise<Response> {

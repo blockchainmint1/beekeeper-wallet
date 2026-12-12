@@ -377,13 +377,13 @@ function EvmSend() {
                 selected={asset.kind === "native"}
                 onClick={() => setAsset({ kind: "native" })}
                 label={meta.nativeSymbol}
-                sub={nativeBal.data != null ? formatEth(nativeBal.data) : "…"}
+                sub={nativeBal.data != null ? formatEth(nativeBal.data) : nativeBal.isLoading ? "…" : "Unavailable"}
               />
               {tokens.map((t, i) => {
                 const raw = tokenBalances[i]?.data;
                 const pretty =
                   raw == null
-                    ? "…"
+                    ? tokenBalances[i]?.isLoading ? "…" : "Unavailable"
                     : Number(tokenAmountFromRaw(raw, t.decimals)).toLocaleString(
                         undefined,
                         { maximumFractionDigits: 4 },
@@ -461,7 +461,7 @@ function EvmSend() {
             {asset.kind === "erc20" && (
               <p className="mt-1 text-xs text-muted-foreground">
                 Gas is paid in {meta.nativeSymbol}. You have{" "}
-                {nativeBal.data != null ? formatEth(nativeBal.data) : "…"}{" "}
+                {nativeBal.data != null ? formatEth(nativeBal.data) : nativeBal.isLoading ? "…" : "Unavailable"}{" "}
                 {meta.nativeSymbol}.
               </p>
             )}
@@ -473,7 +473,7 @@ function EvmSend() {
             <AlertDialogTrigger asChild>
               <Button
                 onClick={() => setError(null)}
-                disabled={!to || !amount || send.isPending}
+                disabled={!to || !amount || balanceDisplay == null || send.isPending}
                 className="w-full"
                 size="lg"
               >

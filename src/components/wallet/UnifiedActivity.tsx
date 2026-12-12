@@ -55,7 +55,7 @@ export function UnifiedActivity({
         {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
 
-      {error && <p className="mb-3 text-sm text-muted-foreground">Couldn’t refresh BTC, LTC or DOGE activity. Any previously loaded activity is kept.</p>}
+      {error && <p className="mb-3 text-sm text-muted-foreground">Couldn’t refresh some activity. Any previously loaded activity is kept.</p>}
 
       {sorted.length === 0 ? (
         <Card>

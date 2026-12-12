@@ -2,7 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { rootFromSeed } from "../txc/wallet";
 
-const reads = vi.hoisted(() => ({ stats: vi.fn(), utxos: vi.fn(), hex: vi.fn() }));
+const reads = vi.hoisted(() => ({ stats: vi.fn(), utxos: vi.fn(), hex: vi.fn(), outspend: vi.fn() }));
+vi.mock("../txc/mempool", () => ({
+  getAddressStats: reads.stats,
+  getAddressUtxos: reads.utxos,
+  getTxHexCached: reads.hex,
+  getOutspend: reads.outspend,
+}));
+vi.mock("../isk/mempool", () => ({
+  getAddressStats: reads.stats,
+  getAddressUtxos: reads.utxos,
+  getTxHex: reads.hex,
+}));
 vi.mock("../btc/mempool", () => ({
   getAddressStats: reads.stats,
   getAddressUtxos: reads.utxos,
@@ -18,6 +29,8 @@ vi.mock("../doge/mempool", () => ({
   getAddressUtxos: reads.utxos,
   getTxHex: reads.hex,
 }));
+import { scanAccount } from "../txc/scan";
+import { scanIskAccount } from "../isk/scan";
 import { scanBtcAccount } from "../btc/scan";
 import { scanLtcAccount } from "../ltc/scan";
 import { scanDogeAccount } from "../doge/scan";
@@ -35,16 +48,20 @@ beforeEach(() => {
   reads.stats.mockResolvedValue(unused);
   reads.utxos.mockResolvedValue([]);
   reads.hex.mockResolvedValue("00");
+  reads.outspend.mockResolvedValue({ spent: false });
 });
 afterEach(() => vi.unstubAllGlobals());
 
 for (const [coin, scan] of [
+  ["txc", scanAccount],
+  ["isk", scanIskAccount],
   ["btc", scanBtcAccount],
   ["ltc", scanLtcAccount],
   ["doge", scanDogeAccount],
 ] as const) {
   describe(`${coin} scan refuses incomplete balances`, () => {
-    const hintKey = `hme.${coin}.scan-hint.bip44.${root.neutered().toBase58().slice(0, 32)}`;
+    const hintPrefix = coin === "txc" ? "hme" : `hme.${coin}`;
+    const hintKey = `${hintPrefix}.scan-hint.bip44.${root.neutered().toBase58().slice(0, 32)}`;
     it.each([false, true])(
       "rejects failed discovery (deep=%s), never caching empty discovery",
       async (deep) => {
@@ -55,7 +72,7 @@ for (const [coin, scan] of [
       },
     );
     it("rejects failed fast discovery without replacing the last hint", async () => {
-      const hint = JSON.stringify({ v: 1, extUsed: 3, intUsed: 1 });
+      const hint = JSON.stringify({ v: coin === "isk" ? 2 : 1, extUsed: 3, intUsed: 1 });
       storage.set(hintKey, hint);
       reads.stats.mockRejectedValue(new Error("fast lookup unavailable"));
       await expect(scan(root, "bip44")).rejects.toThrow("fast lookup unavailable");
@@ -84,7 +101,8 @@ for (const [coin, scan] of [
         client.fetchQuery({ queryKey, queryFn: () => scan(root, "bip44") }),
       ).rejects.toThrow("refresh 403");
       expect(client.getQueryData(queryKey)).toBe(previous);
-      expect(previous.balanceSats).toBe(10000);
+      // TXC deliberately de-duplicates the same outpoint seen on two branches.
+      expect(previous.balanceSats).toBe(coin === "txc" ? 5000 : 10000);
       expect(client.getQueryState(queryKey)?.status).toBe("error");
       client.clear();
     });
@@ -97,8 +115,9 @@ for (const [coin, scan] of [
     it("retains every funded coin after complete reads", async () => {
       reads.utxos.mockResolvedValue([{ txid: "1".repeat(64), vout: 0, value: 5000 }]);
       const result = await scan(root, "bip44");
-      expect(result.balanceSats).toBe(10000); // one receive and one change address
-      expect(result.utxos).toHaveLength(2);
+      // Other chains return one receive and one change coin; TXC de-duplicates them.
+      expect(result.balanceSats).toBe(coin === "txc" ? 5000 : 10000);
+      expect(result.utxos).toHaveLength(coin === "txc" ? 1 : 2);
       expect(result.utxos.every((u) => u.nonWitnessUtxoHex === "00")).toBe(true);
     });
   });

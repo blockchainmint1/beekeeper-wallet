@@ -3,6 +3,7 @@
  * Assumes the mempool.space-compatible endpoint shape used by the public instance.
  */
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
+import { assertEsploraStats, replyArray, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { MEMPOOL_API, MEMPOOL_BASE } from "./network";
 
 export interface MempoolAddressStats {
@@ -47,16 +48,28 @@ async function getText(path: string): Promise<string> {
   return res.text();
 }
 
-export function getAddressStats(address: string): Promise<MempoolAddressStats> {
-  return getJson<MempoolAddressStats>(`/address/${address}`);
+export async function getAddressStats(address: string): Promise<MempoolAddressStats> {
+  const raw = await getJson<unknown>(`/address/${address}`);
+  assertEsploraStats(raw, `txc /address/${address}`);
+  return raw as MempoolAddressStats;
 }
 
-export function getAddressTxs(address: string): Promise<MempoolTx[]> {
-  return getJson<MempoolTx[]>(`/address/${address}/txs`);
+export async function getAddressTxs(address: string): Promise<MempoolTx[]> {
+  const raw = await getJson<unknown>(`/address/${address}/txs`);
+  return replyArray(raw, `txc /address/${address}/txs`) as MempoolTx[];
 }
 
-export function getAddressUtxos(address: string): Promise<MempoolUtxo[]> {
-  return getJson<MempoolUtxo[]>(`/address/${address}/utxo`);
+export async function getAddressUtxos(address: string): Promise<MempoolUtxo[]> {
+  const raw = await getJson<unknown>(`/address/${address}/utxo`);
+  return replyArray(raw, `txc /address/${address}/utxo`).map((entry) => {
+    const label = `txc /address/${address}/utxo`;
+    const row = replyObject(entry, label);
+    if (typeof row.txid !== "string") throw new Error(`${label}: missing txid`);
+    replyNumber(row.vout, `${label}.vout`);
+    replyNumber(row.value, `${label}.value`);
+    replyObject(row.status, `${label}.status`);
+    return row as unknown as MempoolUtxo;
+  });
 }
 
 export function getTxHex(txid: string): Promise<string> {

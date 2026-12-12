@@ -282,8 +282,8 @@ function SendPage() {
     staleTime: 30_000,
   });
 
-  const activeTokenBalanceUnits: bigint | null = activeToken
-    ? BigInt(tokenBalances.data?.[activeToken.id] ?? "0")
+  const activeTokenBalanceUnits: bigint | null = activeToken && tokenBalances.data
+    ? BigInt(tokenBalances.data[activeToken.id] ?? "0")
     : null;
 
   // TXC's min relay fee sits well above Bitcoin's 1 sat/vB — floor every tier
@@ -302,6 +302,10 @@ function SendPage() {
       return;
     }
     if (!unlocked) return;
+    if (!account.data) {
+      setError("Your balance is unavailable. Refresh successfully before reviewing a send.");
+      return;
+    }
 
     const sorted = [...utxos].sort((a, b) => b.value - a.value);
 
@@ -695,16 +699,18 @@ function SendPage() {
         {isTokenSend && activeToken ? (
           <>
             Available:{" "}
-            {tokenBalances.isLoading || !tokenBalances.data
+            {tokenBalances.isLoading && !tokenBalances.data
               ? "…"
-              : `${formatTokenAmount(
+              : !tokenBalances.data
+                ? "Unavailable"
+                : `${formatTokenAmount(
                   activeTokenBalanceUnits ?? 0n,
                   activeToken.divisible,
                 )} ${activeToken.symbol}`}
             <span className="ml-2 text-xs">(TXC for fee: {formatTxc(totalAvailable)})</span>
           </>
         ) : (
-          <>Available: {account.isLoading ? "…" : formatTxc(totalAvailable)}</>
+          <>Available: {account.isLoading && !account.data ? "…" : account.data ? formatTxc(totalAvailable) : "Unavailable"}</>
         )}
       </p>
 
@@ -853,7 +859,7 @@ function SendPage() {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={!to || (!sendAll && !amount) || account.isLoading}
+                disabled={!to || (!sendAll && !amount) || !account.data || (isTokenSend && activeTokenBalanceUnits == null)}
               >
                 Review
               </Button>

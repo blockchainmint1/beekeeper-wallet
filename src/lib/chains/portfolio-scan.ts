@@ -24,7 +24,7 @@ export function useEvmPortfolioTotals(
   root: BIP32Interface | null,
   chains: EvmChainId[],
   enabled: boolean,
-): Record<string, { data: EvmChainTotal | null; loading: boolean }> {
+): Record<string, { data: EvmChainTotal | null; loading: boolean; error: boolean }> {
   const scannable = chains.filter(isScannableChain);
   const results = useQueries({
     queries: scannable.map((chain) => ({
@@ -53,9 +53,13 @@ export function useEvmPortfolioTotals(
       },
     })),
   });
-  const out: Record<string, { data: EvmChainTotal | null; loading: boolean }> = {};
+  const out: Record<string, { data: EvmChainTotal | null; loading: boolean; error: boolean }> = {};
   scannable.forEach((c, i) => {
-    out[c] = { data: results[i]?.data ?? null, loading: results[i]?.isLoading ?? false };
+    out[c] = {
+      data: results[i]?.data ?? null,
+      loading: results[i]?.isLoading ?? false,
+      error: results[i]?.isError ?? false,
+    };
   });
   return out;
 }

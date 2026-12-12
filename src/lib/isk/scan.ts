@@ -88,13 +88,8 @@ async function scanChain(
   while (gap < GAP_LIMIT) {
     const d = deriveAddress(root, kind, change, i);
     all.push(d);
-    let used = false;
-    try {
-      const stats = await getAddressStats(d.address);
-      used = stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0;
-    } catch {
-      /* treat as unused */
-    }
+    const stats = await getAddressStats(d.address);
+    const used = stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0;
     if (used) {
       firstUnused = i + 1;
       gap = 0;
@@ -119,14 +114,10 @@ async function scanChainFast(
   while (i < limit) {
     const d = deriveAddress(root, kind, change, i);
     all.push(d);
-    try {
-      const stats = await getAddressStats(d.address);
-      if (stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0) {
-        firstUnused = i + 1;
-        limit = Math.max(limit, i + 1 + FAST_FRONTIER);
-      }
-    } catch {
-      /* ignore */
+    const stats = await getAddressStats(d.address);
+    if (stats.chain_stats.tx_count > 0 || stats.mempool_stats.tx_count > 0) {
+      firstUnused = i + 1;
+      limit = Math.max(limit, i + 1 + FAST_FRONTIER);
     }
     if (limit - knownUsed > GAP_LIMIT) {
       return { all, firstUnusedIndex: firstUnused, overflowed: true };
@@ -158,8 +149,6 @@ export async function scanIskAccount(
   } else {
     [ext, int] = await Promise.all([scanChain(root, kind, 0), scanChain(root, kind, 1)]);
   }
-  writeHint(root, kind, ext.firstUnusedIndex, int.firstUnusedIndex);
-
   const usedExt = ext.all.slice(0, Math.max(ext.firstUnusedIndex, 1));
   const usedInt = int.all.slice(0, Math.max(int.firstUnusedIndex, 1));
 
@@ -168,12 +157,7 @@ export async function scanIskAccount(
 
   const collect = async (addrs: DerivedAddress[]) => {
     for (const d of addrs) {
-      let raw: MempoolUtxo[] = [];
-      try {
-        raw = await getAddressUtxos(d.address);
-      } catch {
-        continue;
-      }
+      const raw: MempoolUtxo[] = await getAddressUtxos(d.address);
       for (const u of raw) {
         balance += u.value;
         const utxo: AccountUtxo = {
@@ -185,12 +169,7 @@ export async function scanIskAccount(
           index: d.index,
         };
         if (kind === "bip44") {
-          try {
-            utxo.nonWitnessUtxoHex = await getTxHex(u.txid);
-          } catch {
-            balance -= u.value;
-            continue;
-          }
+          utxo.nonWitnessUtxoHex = await getTxHex(u.txid);
         }
         utxos.push(utxo);
       }
@@ -223,6 +202,9 @@ export async function scanIskAccount(
   const nextChangeIdx = int.firstUnusedIndex;
   const nextReceive = deriveAddress(root, kind, 0, nextRecvIdx);
   const nextChange = deriveAddress(root, kind, 1, nextChangeIdx);
+
+  // Only commit discovery hints after every required read succeeds.
+  writeHint(root, kind, ext.firstUnusedIndex, int.firstUnusedIndex);
 
   return {
     external: usedExt,

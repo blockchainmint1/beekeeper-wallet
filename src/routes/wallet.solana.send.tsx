@@ -44,11 +44,11 @@ function SolanaSend() {
   const validTo = isValidSolanaAddress(to);
   let lamports = 0n;
   try { lamports = solToLamports(amount); } catch { lamports = 0n; }
-  const overBalance = lamports + BigInt(SOLANA_FEE_RESERVE_LAMPORTS) > BigInt(balance.data ?? 0);
+  const overBalance = balance.data != null && lamports + BigInt(SOLANA_FEE_RESERVE_LAMPORTS) > BigInt(balance.data);
   const hasAmount = lamports > 0n;
 
   async function submit() {
-    if (!account || !validTo || !hasAmount || overBalance || sending) return;
+    if (!account || !validTo || !hasAmount || balance.data == null || overBalance || sending) return;
     setSending(true);
     try {
       const tx = await sendSol(account, to, lamports);
@@ -65,11 +65,11 @@ function SolanaSend() {
     <Link to="/wallet" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4"><ArrowLeft className="h-4 w-4" /> Back</Link>
     <h1 className="text-2xl font-semibold mb-6">Send SOL</h1>
     <Card><CardContent className="pt-6 space-y-4">
-      <p className="text-sm text-muted-foreground">Available: {balance.data == null ? "…" : `${formatSol(balance.data)} SOL`}</p>
+      <p className="text-sm text-muted-foreground">Available: {balance.data == null ? balance.isLoading ? "…" : "Unavailable" : `${formatSol(balance.data)} SOL`}</p>
       <div className="space-y-2"><Label htmlFor="solana-to">Recipient address</Label><div className="flex gap-2"><Input id="solana-to" value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder="Solana address" className="font-mono text-sm" autoCapitalize="none" autoCorrect="off" spellCheck={false} /><QrScanButton onScan={(raw) => setTo(raw.trim())} /><AddressBookButton chain="solana" onPick={setTo} /></div>{to && !validTo && <p className="text-xs text-destructive">That isn&apos;t a valid Solana address.</p>}</div>
       <div className="space-y-2"><Label htmlFor="solana-amount">Amount</Label><Input id="solana-amount" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="0.00" />{overBalance && <p className="text-xs text-destructive">More than your balance, before network fee.</p>}</div>
       <p className="text-xs text-muted-foreground">Keep a little SOL in this wallet for the network fee.</p>
-      <Button className="w-full" size="lg" disabled={!account || !validTo || !hasAmount || overBalance || sending} onClick={submit}>{sending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <SendIcon className="h-4 w-4 mr-2" />}Send SOL</Button>
+      <Button className="w-full" size="lg" disabled={!account || !validTo || !hasAmount || balance.data == null || overBalance || sending} onClick={submit}>{sending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <SendIcon className="h-4 w-4 mr-2" />}Send SOL</Button>
     </CardContent></Card>
   </main>;
 }

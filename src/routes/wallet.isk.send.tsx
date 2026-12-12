@@ -130,6 +130,10 @@ function SendIskPage() {
       return;
     }
     if (!unlocked) return;
+    if (!account.data) {
+      setError("Your balance is unavailable. Refresh successfully before reviewing a send.");
+      return;
+    }
 
     const sorted = [...utxos].sort((a, b) => b.value - a.value);
 
@@ -243,7 +247,7 @@ function SendIskPage() {
       </Link>
       <h1 className="mt-3 text-2xl font-bold">Send ISK</h1>
       <p className="text-sm text-muted-foreground">
-        Available: {account.isLoading ? "…" : formatIsk(totalAvailable)}
+        Available: {account.isLoading && !account.data ? "…" : account.data ? formatIsk(totalAvailable) : "Unavailable"}
       </p>
 
       {stage.kind === "form" && (
@@ -330,7 +334,7 @@ function SendIskPage() {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={!to || (!sendAll && !amount) || account.isLoading}
+                disabled={!to || (!sendAll && !amount) || !account.data}
               >
                 Review
               </Button>

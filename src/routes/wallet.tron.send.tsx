@@ -99,20 +99,22 @@ function TronSend() {
   });
 
   const trxSun = trxBalance.data ?? 0;
+  const selectedBalance = token ? tokenBalance : trxBalance;
+  const balanceUnknown = selectedBalance.data == null;
   const needsEnergy = !!token && (resources.data?.energyAvailable ?? 0) < 65_000;
-  const lowTrxForFees = needsEnergy && trxSun < 30_000_000; // ~30 TRX burn
+  const lowTrxForFees = needsEnergy && trxBalance.data != null && trxSun < 30_000_000; // ~30 TRX burn
 
   const validTo = isValidTronAddress(to);
   const parsedAmount = token
     ? parseTokenAmount(amount, token.decimals)
     : BigInt(trxToSun(amount));
   const hasAmount = parsedAmount > 0n;
-  const overBalance = token
-    ? parsedAmount > (tokenBalance.data ?? 0n)
-    : parsedAmount > BigInt(trxSun);
+  const overBalance = !balanceUnknown && (token
+    ? parsedAmount > tokenBalance.data!
+    : parsedAmount > BigInt(trxSun));
 
   async function submit() {
-    if (!account || !validTo || !hasAmount || overBalance) return;
+    if (!account || !validTo || !hasAmount || balanceUnknown || overBalance) return;
     setSending(true);
     try {
       const id = token
@@ -185,9 +187,13 @@ function TronSend() {
             </Select>
             <p className="text-xs text-muted-foreground">
               Available:{" "}
-              {token
-                ? `${formatTokenAmount(tokenBalance.data ?? 0n, token.decimals)} ${token.symbol}`
-                : formatTrx(trxSun)}
+              {selectedBalance.isLoading && balanceUnknown
+                ? "…"
+                : balanceUnknown
+                  ? "Unavailable"
+                  : token
+                    ? `${formatTokenAmount(tokenBalance.data!, token.decimals)} ${token.symbol}`
+                    : formatTrx(trxSun)}
             </p>
           </div>
 
@@ -232,7 +238,7 @@ function TronSend() {
               {needsEnergy ? (
                 <>
                   You have no staked energy, so this transfer burns roughly 27–65 TRX in fees.
-                  Your TRX balance is {formatTrx(trxSun)}.
+                  Your TRX balance is {trxBalance.data != null ? formatTrx(trxSun) : "unavailable"}.
                 </>
               ) : (
                 <>Your staked energy should cover this transfer with little or no TRX burned.</>
@@ -249,7 +255,7 @@ function TronSend() {
           <Button
             className="w-full"
             size="lg"
-            disabled={!account || !validTo || !hasAmount || overBalance || sending}
+            disabled={!account || !validTo || !hasAmount || balanceUnknown || overBalance || sending}
             onClick={submit}
           >
             {sending ? (

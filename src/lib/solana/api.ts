@@ -6,7 +6,7 @@
  * static import breaks the SSR/Worker build.
  */
 import type { Connection } from "@solana/web3.js";
-import { SOLANA_RPC, type SolanaAccount } from "./network";
+import { solanaRpcEndpoint, type SolanaAccount } from "./network";
 
 export interface SolanaTransfer {
   signature: string;
@@ -32,7 +32,8 @@ async function web3() {
 
 export async function solanaConnection(): Promise<Connection> {
   const { Connection: Conn } = await web3();
-  return new Conn(SOLANA_RPC, { commitment: "confirmed" });
+  const endpoint = solanaRpcEndpoint(window.location.origin);
+  return new Conn(endpoint, { commitment: "confirmed" });
 }
 
 export async function getSolBalance(address: string): Promise<number> {
@@ -90,8 +91,8 @@ export async function getSolanaHistory(address: string, limit = 25): Promise<Sol
             };
             return transfer;
           }
-        } catch {
-          return null;
+        } catch (error) {
+          throw error;
         }
         return null;
       }),

@@ -42,7 +42,7 @@ export function SolanaTile({
 }: {
   address: string | null;
   label: string;
-  balanceLamports: number;
+  balanceLamports: number | null;
   loading: boolean;
   priceUsd: number | null;
   refreshing: boolean;
@@ -51,9 +51,15 @@ export function SolanaTile({
 }) {
   const [hidden] = useHideBalances();
   const accent = CHAIN_META.solana.accent;
-  const solText = loading ? "..." : `${formatSol(balanceLamports)} SOL`;
-  const usd = priceUsd != null ? lamportsToSol(balanceLamports) * priceUsd : null;
-  const fiat = usd != null ? formatFiat(usd) : "Price unavailable";
+  const solText = balanceLamports != null
+    ? `${formatSol(balanceLamports)} SOL`
+    : loading ? "..." : "Unavailable";
+  const usd = balanceLamports != null && priceUsd != null
+    ? lamportsToSol(balanceLamports) * priceUsd
+    : null;
+  const fiat = balanceLamports == null
+    ? loading ? "…" : "Unavailable"
+    : usd != null ? formatFiat(usd) : "Price unavailable";
   return (
     <button
       type="button"
@@ -87,18 +93,31 @@ export function SolanaTile({
   );
 }
 
-export function SolanaActivity({ address, rows }: { address: string | null; rows: SolanaTransfer[] | null }) {
+export function SolanaActivity({
+  address,
+  rows,
+  loading,
+  error,
+}: {
+  address: string | null;
+  rows: SolanaTransfer[] | null;
+  loading: boolean;
+  error: boolean;
+}) {
   const [hidden] = useHideBalances();
   if (!address) return null;
   return (
     <section>
-      {!rows ? (
+      {error && rows && <p className="mb-3 text-sm text-muted-foreground">Couldn’t refresh Solana activity. Showing the last successful check.</p>}
+      {loading && !rows ? (
         <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-lg bg-muted/40 animate-pulse" />)}</div>
-      ) : rows.length === 0 ? (
+      ) : error && !rows ? (
+        <Card><CardContent className="pt-6 text-sm text-muted-foreground">Couldn&apos;t reach the Solana network.</CardContent></Card>
+      ) : (rows?.length ?? 0) === 0 ? (
         <Card><CardContent className="pt-6 text-sm text-muted-foreground">No Solana transactions yet.</CardContent></Card>
       ) : (
         <ul className="space-y-2">
-          {rows.map((tx) => {
+          {rows!.map((tx) => {
             const amount = `${formatSol(tx.lamports)} SOL`;
             return <li key={tx.signature}>
               <a href={`https://solscan.io/tx/${encodeURIComponent(tx.signature)}`} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3">

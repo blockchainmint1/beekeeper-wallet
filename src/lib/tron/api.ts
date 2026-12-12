@@ -85,7 +85,8 @@ export async function getTrc20Transfers(address: string, limit = 25): Promise<Tr
   const data = await get<{ data?: Trc20Row[] }>(
     `v1/accounts/${address}/transactions/trc20?limit=${limit}&order_by=block_timestamp,desc`,
   );
-  return (data.data ?? []).map((r) => ({
+  if (!Array.isArray(data.data)) throw new Error("Malformed Tron TRC-20 history reply");
+  return data.data.map((r) => ({
     txid: r.transaction_id,
     timestamp: r.block_timestamp,
     from: r.from,
@@ -115,8 +116,9 @@ export async function getTrxTransfers(address: string, limit = 25): Promise<Tron
   const data = await get<{ data?: TxRow[] }>(
     `v1/accounts/${address}/transactions?limit=${limit}&order_by=block_timestamp,desc`,
   );
+  if (!Array.isArray(data.data)) throw new Error("Malformed Tron TRX history reply");
   const out: TronTransfer[] = [];
-  for (const row of data.data ?? []) {
+  for (const row of data.data) {
     const c = row.raw_data?.contract?.[0];
     if (c?.type !== "TransferContract") continue;
     const v = c.parameter?.value;
@@ -137,9 +139,10 @@ export async function getTrxTransfers(address: string, limit = 25): Promise<Tron
 }
 
 export async function getTronHistory(address: string): Promise<TronTransfer[]> {
+  // A partial history must not look like a genuinely empty account.
   const [trx, trc20] = await Promise.all([
-    getTrxTransfers(address).catch(() => [] as TronTransfer[]),
-    getTrc20Transfers(address).catch(() => [] as TronTransfer[]),
+    getTrxTransfers(address),
+    getTrc20Transfers(address),
   ]);
   // TronGrid emits one row per Transfer event, so a contract call that emits
   // several (bridges, routers, fee splits) shows up multiple times for the

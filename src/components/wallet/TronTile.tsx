@@ -68,26 +68,29 @@ export function TronTile({
 }: {
   address: string | null;
   label: string;
-  balanceSun: number;
+  balanceSun: number | null;
   loading: boolean;
   priceUsd: number | null;
-  tokenRows: { symbol: string; amount: bigint; decimals: number }[];
+  tokenRows: { symbol: string; amount: bigint | null; decimals: number }[];
   refreshing: boolean;
   onRefresh: () => void;
   onOpenDetails: () => void;
 }) {
   const [hidden] = useHideBalances();
   const accent = CHAIN_META.tron.accent;
-  const balText = loading ? "..." : formatTrxCompact(balanceSun);
-  const nativeUsd = priceUsd != null ? sunToTrx(balanceSun) * priceUsd : null;
+  const balText = balanceSun != null ? formatTrxCompact(balanceSun) : loading ? "..." : "Unavailable";
+  const nativeUsd = balanceSun != null && priceUsd != null ? sunToTrx(balanceSun) * priceUsd : null;
   // Stablecoins are the point of Tron — count them at $1 for the chain total.
   const stableUsd = tokenRows.reduce((sum, t) => {
-    if (t.symbol !== "USDT" && t.symbol !== "USDC") return sum;
+    if ((t.symbol !== "USDT" && t.symbol !== "USDC") || t.amount == null) return sum;
     return sum + Number(t.amount) / 10 ** t.decimals;
   }, 0);
-  const fiatText = nativeUsd != null ? formatFiat(nativeUsd) : "Price unavailable";
-  const totalText =
-    nativeUsd != null ? formatFiat(nativeUsd + stableUsd) : formatFiat(stableUsd);
+  const fiatText = balanceSun == null
+    ? loading ? "…" : "Unavailable"
+    : nativeUsd != null ? formatFiat(nativeUsd) : "Price unavailable";
+  const totalText = balanceSun == null || tokenRows.some((t) => t.amount == null)
+    ? loading ? "…" : "Unavailable"
+    : nativeUsd != null ? formatFiat(nativeUsd + stableUsd) : formatFiat(stableUsd);
 
   return (
     <button
@@ -124,17 +127,19 @@ export function TronTile({
       </p>
       <p className="text-sm opacity-80">{hidden ? maskAmount(fiatText) : fiatText}</p>
 
-      {tokenRows.some((t) => t.amount > 0n) && (
+      {tokenRows.some((t) => t.amount == null || t.amount > 0n) && (
         <div className="mt-3 space-y-1">
           {tokenRows
-            .filter((t) => t.amount > 0n)
+            .filter((t) => t.amount == null || t.amount > 0n)
             .map((t) => (
               <div key={t.symbol} className="flex items-center justify-between text-sm">
                 <span className="opacity-80">{t.symbol}</span>
                 <span className="font-medium">
-                  {hidden
-                    ? maskAmount("0")
-                    : formatTokenAmount(t.amount, t.decimals, 2)}
+                  {t.amount == null
+                    ? loading ? "…" : "Unavailable"
+                    : hidden
+                      ? maskAmount("0")
+                      : formatTokenAmount(t.amount, t.decimals, 2)}
                 </span>
               </div>
             ))}
@@ -166,13 +171,18 @@ export function TronActivity({ address }: { address: string | null }) {
 
   return (
     <section>
+      {history.isError && rows && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Couldn’t refresh Tron activity. Showing the last successful check.
+        </p>
+      )}
       {history.isLoading && !rows ? (
         <div className="space-y-2">
           {[0, 1, 2].map((i) => (
             <div key={i} className="h-16 rounded-lg bg-muted/40 animate-pulse" />
           ))}
         </div>
-      ) : history.isError ? (
+      ) : history.isError && !rows ? (
         <Card>
           <CardContent className="pt-6 text-sm text-muted-foreground">
             Couldn't reach the Tron network right now.
