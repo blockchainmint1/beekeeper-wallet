@@ -11,6 +11,12 @@ export function replyArray(value: unknown, label: string): unknown[] {
   return value;
 }
 
+/** Blockbook omits transactions for unused addresses; only an explicit zero proves emptiness. */
+export function replyBlockbookTransactions(body: Record<string, unknown>, label: string): unknown[] {
+  if (body.transactions === undefined && body.txs === 0) return [];
+  return replyArray(body.transactions, `${label}.transactions`);
+}
+
 export function replyNumber(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(`${label}: expected a finite number`);

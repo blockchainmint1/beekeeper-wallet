@@ -135,4 +135,6 @@ There will never be an iOS version. Removed the iOS native project, the iOS buil
 - [x] Reject malformed explorer replies instead of treating them as empty wallets
 - [x] Fix Solana's browser HTTP endpoint and keep its unused subscription client dormant
 - [x] Run 199 regression tests plus real browser relay, failure, recovery and retention checks
-- [ ] Send the follow-up handoff to the independent auditor; publish after their review
+- [x] Auditor reviewed follow-ups; reported the follow-up version was already live and identified the Blockbook optional-field regression
+- [x] Repair BTC/DOGE optional balance fields and BTC/DOGE/BSC unused-address history; 239 tests pass, live reply shapes confirmed, disposable browser wallet passes empty/funded/retention/send-review checks
+- [ ] Send the repair commit to the auditor; hold publication until clearance of the exact current version

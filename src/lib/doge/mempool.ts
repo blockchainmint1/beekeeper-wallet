@@ -7,7 +7,7 @@
  * knowingly temporary — see plan/instructions.
  */
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
-import { replyAmount, replyArray, replyNumber, replyObject } from "@/lib/utxo/reply";
+import { replyAmount, replyArray, replyBlockbookTransactions, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { DOGE_BLOCKBOOK_API, DOGE_EXPLORER_BASE } from "./network";
 
 export interface MempoolAddressStats {
@@ -70,7 +70,9 @@ export async function getAddressStats(address: string): Promise<MempoolAddressSt
   const label = `doge /address/${address}`;
   const totalReceived = replyAmount(raw.totalReceived, `${label}.totalReceived`);
   const totalSent = replyAmount(raw.totalSent, `${label}.totalSent`);
-  const unconf = replyAmount(raw.unconfirmedBalance, `${label}.unconfirmedBalance`);
+  const unconf = raw.unconfirmedBalance === undefined
+    ? 0
+    : replyAmount(raw.unconfirmedBalance, `${label}.unconfirmedBalance`);
   replyNumber(raw.txs, `${label}.txs`);
   replyNumber(raw.unconfirmedTxs, `${label}.unconfirmedTxs`);
   return {
@@ -146,7 +148,7 @@ export async function getAddressTxs(address: string): Promise<MempoolTx[]> {
     await getJson<unknown>(`/address/${address}?details=txs&pageSize=50`),
     `doge /address/${address}/txs`,
   );
-  return replyArray(raw.transactions, `doge /address/${address}/txs.transactions`).map((row) =>
+  return replyBlockbookTransactions(raw, `doge /address/${address}/txs`).map((row) =>
     mapTx(replyObject(row, `doge /address/${address}/tx`) as BbTx),
   );
 }

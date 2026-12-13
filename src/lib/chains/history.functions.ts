@@ -6,6 +6,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { fetchZcuHistory } from "./zcu-explorer.server";
+import { replyBlockbookTransactions, replyObject } from "../utxo/reply";
 
 export type EvmChainId = "eth" | "base" | "bsc" | "zcu";
 
@@ -235,14 +236,13 @@ async function fetchBscHistory(address: string): Promise<EvmTransfer[]> {
   const lower = address.toLowerCase();
 
   // Step 1: recent tx ids touching this address.
-  const addrBody = (await blockbookJson(
+  const addrBody = replyObject(await blockbookJson(
     base,
     apiKey,
     `/api/v2/address/${address}?details=txslight&pageSize=25`,
-  )) as { transactions?: (string | { txid?: string })[] };
-  if (!Array.isArray(addrBody?.transactions)) throw new Error("Malformed BSC address history reply");
-  const txids = addrBody.transactions
-    .map((t) => (typeof t === "string" ? t : t?.txid))
+  ), "BSC address history");
+  const txids = replyBlockbookTransactions(addrBody, "BSC address history")
+    .map((t) => (typeof t === "string" ? t : replyObject(t, "BSC history transaction").txid))
     .filter((t): t is string => typeof t === "string" && t.length > 0)
     .slice(0, 25);
   if (txids.length === 0) return [];
