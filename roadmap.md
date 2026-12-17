@@ -2,8 +2,9 @@
 
 ## NectarPay sale finder (2026-12-17)
 - [x] BeeKeeper half: signed "where did my sales land?" question, answer proved against the wallet's own keys, every balance check (BTC, LTC, DOGE, TXC, ISK, Ethereum/Base/BNB incl. cash-out round-up) looks at least as far as the furthest paid sale; Settings → Ecosystem link → "Find my NectarPay sales"
-- [ ] NectarPay half: add `POST /api/public/v1/wallet-link/sales` (docs/nectarpay-sales-locator-request.md) — waits on Bobby pasting the request into the NectarPay project; until then the button says NectarPay can't answer yet
-- [ ] End-to-end test against the real NectarPay answer once it exists
+- [x] NectarPay half: `POST /api/public/v1/wallet-link/sales` built in NectarPay `b2fb4e86`, auditor-approved and live; a signed live request returned the expected answer and an exact replay was refused (2026-12-17)
+- [x] Live connection through BeeKeeper's relay and the real Settings → Ecosystem link → Find my NectarPay sales button, using a disposable unlinked wallet (`200 {"linked":false,"chains":[]}`, no new page errors)
+- [ ] Joint paid-sale test with a linked test wallet/store and a real payment beyond address 20, confirming it appears in both BeeKeeper's balance and the cash-out scan (the unlinked live probe cannot prove this)
 - [ ] Later: more than 200 addresses per network, and sales on extra Tron addresses (flagged in the app, not yet checked)
 - [ ] Send this change to the auditor; hold publication until clearance of the exact current version
 

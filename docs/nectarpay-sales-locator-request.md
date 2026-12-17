@@ -1,6 +1,6 @@
 # Request to NectarPay: tell a linked wallet where its sales were paid
 
-**From:** BeeKeeper Wallet (beekeeper.money) · **Date:** 2026-12-17 · **Status:** BeeKeeper's half is built and waiting for this.
+**From:** BeeKeeper Wallet (beekeeper.money) · **Date:** 2026-12-17 · **Status:** Built and live in NectarPay (`b2fb4e86f79c75d23343b46ea098c7f676cb8f16`) after auditor approval. BeeKeeper's signed live connection is verified; the real paid-sale joint test remains.
 
 ## Why
 
