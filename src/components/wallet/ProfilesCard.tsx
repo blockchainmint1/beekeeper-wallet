@@ -1,8 +1,8 @@
 /**
  * "Your wallets" card for the settings page.
  *
- * An inline, always-visible version of the header ProfileSwitcher sheet: lists
- * every seed/vault stored on this device, with rename, switch and remove
+ * The wallet switcher and manager in Settings: lists every seed/vault stored
+ * on this device, with rename, switch and remove
  * actions, plus the entry points for adding seeds, private keys and watch-only
  * addresses. One shared password unlocks every profile, so switching is silent
  * while the session is alive — we only ask for it as a fallback.

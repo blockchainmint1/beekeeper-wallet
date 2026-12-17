@@ -1,5 +1,11 @@
 # Roadmap
 
+## Simplified wallet header (2026-12-17)
+- [x] Move wallet switching and every add-wallet control into Settings → Your wallets; remove the header picker and + menu
+- [x] Add a Home button on full-wallet screens back to the simplified dashboard, without a redundant Home button on the dashboard itself
+- [x] Verify the header and wallet controls in the browser at desktop and phone widths, then prepare the auditor handoff
+- [ ] Independent auditor clearance, then publish — Bobby / auditor
+
 - [x] Verify uploaded APK `hme-wallet-0.1.202608300600-release-2.apk` — byte-identical to the already-pinned build (md5 `49523ba1…`), nothing new to pin
 - [x] Show real app version in Settings, and show the available new version before installing (UpdateCheckCard)
 - [x] Stamp versionName/versionCode into Android builds in CI (APKs currently all ship as 1.0/1, breaking native version checks)

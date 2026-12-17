@@ -1,17 +1,11 @@
 import type React from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useWallet } from "@/lib/txc/wallet-context";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Plus, Settings as Cog, Download, Sparkles, Eye, Key } from "lucide-react";
+import { Home, Settings as Cog } from "lucide-react";
 import { scanAccount } from "@/lib/txc/scan";
 import { satsToTxc, formatFiat } from "@/lib/txc/units";
 import { getTxcPriceUsd } from "@/lib/txc/price.functions";
@@ -26,7 +20,6 @@ import { parsePaymentUri } from "@/lib/pay-uri";
 import { rootFingerprintHex } from "@/lib/txc/fingerprint";
 import { QrScanButton } from "@/components/wallet/QrScanButton";
 import { looksLikeLoginQr } from "@/lib/nectar/auth";
-import { ProfileSwitcher } from "@/components/wallet/ProfileSwitcher";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -40,6 +33,7 @@ import {
 export function WalletShell({ children }: { children: React.ReactNode }) {
   const { unlocked, root, seed } = useWallet();
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [showPortfolio, setShowPortfolio] = useState(false);
 
   useEffect(() => {
@@ -258,43 +252,16 @@ export function WalletShell({ children }: { children: React.ReactNode }) {
             )}
           </button>
 
-          <ProfileSwitcher />
+          {pathname !== "/dashboard" && (
+            <Button asChild variant="ghost" size="icon" title="Home">
+              <Link to="/dashboard" aria-label="Home">
+                <Home className="h-5 w-5" />
+                <span className="sr-only">Home</span>
+              </Link>
+            </Button>
+          )}
 
           <QrScanButton onScan={handleScan} />
-
-
-
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" title="Add wallet">
-                <Plus className="h-5 w-5" />
-                <span className="sr-only">Add wallet</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild>
-                <Link to="/create" search={{ add: true }}>
-                  <Sparkles className="h-4 w-4 mr-2" /> Create new wallet
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to="/import" search={{ add: true }}>
-                  <Download className="h-4 w-4 mr-2" /> Import wallet
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to="/wallet/watch-add">
-                  <Eye className="h-4 w-4 mr-2" /> Add watch-only
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to="/wallet/wif-add">
-                  <Key className="h-4 w-4 mr-2" /> Import private key
-                </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
 
           <Button asChild variant="ghost" size="icon" title="Settings">
             <Link to="/wallet/settings">
