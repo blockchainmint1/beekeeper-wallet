@@ -140,8 +140,9 @@ There will never be an iOS version. Removed the iOS native project, the iOS buil
 - [ ] Send the repair commit to the auditor; hold publication until clearance of the exact current version
 
 ## Where cash is hiding from the one-tap round-up (2026-12-17)
+**Decision (Bobby, 2026-12-17): not yet.** Leave the one-tap cash-out button unchanged; keep these findings as deferred notes, not approved work.
 Compared BeeKeeper's one-tap scan (`src/lib/cashout/roundup.ts`) against NectarPay App's balance reader (`src/lib/balances.server.ts`, `src/lib/chains/networks.ts`) and its chat history (Sept 12, 2026: the consolidate screen belongs to BeeKeeper, NectarPay only shows the balances).
-- [ ] TRON stablecoins are invisible to the button: the wallet shows USDT/USDC on TRON (`src/lib/tron/network.ts`) and VectorPay accepts USDT on TRON with its own deposit address (`src/lib/vectorpay.ts`, `destinations.tron`), but `ROUNDUP_CHAINS` is only eth/base/bsc and `cashable` in `CashoutActions.tsx` is built from TSD + those EVM rows — no TRON send path exists in `src/lib/cashout`
+- [ ] **Deferred — TRON:** stablecoins are invisible to the button: the wallet shows USDT/USDC on TRON (`src/lib/tron/network.ts`) and VectorPay accepts USDT on TRON with its own deposit address (`src/lib/vectorpay.ts`, `destinations.tron`), but `ROUNDUP_CHAINS` is only eth/base/bsc and `cashable` in `CashoutActions.tsx` is built from TSD + those EVM rows — no TRON send path exists in `src/lib/cashout`
 - [ ] Solana USDC/USDT: the wallet holds it, but VectorPay's accepted-asset list has no Solana entry — needs a destination before it can be swept
 - [ ] DAI / PYUSD: tracked by NectarPay, not accepted by VectorPay — correctly excluded
 - [ ] Just-landed payments aren't counted until they confirm, so the button's number can read low right after a sale
