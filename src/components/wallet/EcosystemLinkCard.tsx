@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QrScanButton } from "@/components/wallet/QrScanButton";
 import { NectarLinkCard } from "@/components/wallet/NectarLinkCard";
+import { NectarSalesCheck } from "@/components/wallet/NectarSalesCheck";
 import { TsdAccountLinkCard } from "@/components/wallet/TsdAccountLinkCard";
 import { WebsiteSignInCard } from "@/components/wallet/WebsiteSignInCard";
 import { VectorPayLinkCard } from "@/components/wallet/VectorPayLinkCard";
@@ -156,6 +157,7 @@ export function EcosystemLinkCard() {
             </div>
           ))
         )}
+        {!seedless && links.some((l) => l.app.toLowerCase().includes("nectar")) && <NectarSalesCheck />}
         {links.length > 0 && (
           <p className="text-[11px] text-muted-foreground">
             Unlinking only forgets it on this device — the app keeps the public keys it already has.

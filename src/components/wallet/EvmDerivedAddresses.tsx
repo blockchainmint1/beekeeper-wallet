@@ -6,6 +6,7 @@
  * scans addresses in pages of 5 with a single Multicall3 call per page, shows
  * the combined total, and offers gas funding + sweeping back to address #0.
  */
+import { saleFloor } from "@/lib/nectar/sale-floors";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -47,7 +48,12 @@ export function EvmDerivedAddresses({ chainId }: { chainId: EvmChainId }) {
   const qc = useQueryClient();
   const [hidden] = useHideBalances();
   const [open, setOpen] = useState(false);
-  const [pages, setPages] = useState(1);
+  // Start far enough to show every address NectarPay recorded a paid sale on.
+  const [pages, setPages] = useState(() =>
+    root
+      ? Math.max(1, Math.ceil((saleFloor("EVM", () => deriveEvmAddresses(root, 1, 0)[0]!.address) - 1) / PAGE))
+      : 1,
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const tokens = useTokensForChain(chainId);
   const meta = EVM_CHAINS[chainId];

@@ -8,6 +8,7 @@ import { deriveEvmAddresses, type EvmChainId } from "./evm";
 import { isScannableChain, scanEvmAddresses } from "./evm-scan";
 import { USD_STABLE_SYMBOLS } from "./erc20";
 import { getKnownTokens } from "@/lib/token-prefs";
+import { saleFloor } from "@/lib/nectar/sale-floors";
 
 export const PORTFOLIO_DERIVED_COUNT = 20;
 
@@ -34,7 +35,11 @@ export function useEvmPortfolioTotals(
       refetchInterval: 120_000,
       retry: 2,
       queryFn: async (): Promise<EvmChainTotal> => {
-        const addrs = deriveEvmAddresses(root!, PORTFOLIO_DERIVED_COUNT, 0);
+        const count = Math.max(
+          PORTFOLIO_DERIVED_COUNT,
+          saleFloor("EVM", () => deriveEvmAddresses(root!, 1, 0)[0]!.address),
+        );
+        const addrs = deriveEvmAddresses(root!, count, 0);
         const tokens = getKnownTokens(chain).filter((t) =>
           USD_STABLE_SYMBOLS.has(t.symbol.toUpperCase()),
         );

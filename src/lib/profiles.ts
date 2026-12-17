@@ -165,6 +165,7 @@ export const PROFILE_SCOPED_BASES = [
   "beekeeper.cashout.terms.v1",
   "beekeeper.vectorpay.link.v1",
   "beekeeper.cashout.session.v1",
+  "beekeeper.nectar.sale-floors.v1",
 ] as const;
 
 /**

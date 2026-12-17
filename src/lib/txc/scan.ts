@@ -3,6 +3,7 @@
  * Uses the BIP44 gap-limit convention (stop after 20 consecutive unused
  * addresses on each chain) which matches BlueWallet behavior.
  */
+import { saleFloor } from "@/lib/nectar/sale-floors";
 import type { BIP32Interface } from "bip32";
 import {
   deriveAddress,
@@ -109,6 +110,7 @@ async function scanChain(
   root: BIP32Interface,
   kind: AddressKind,
   change: 0 | 1,
+  floor = 0,
 ): Promise<{ all: DerivedAddress[]; firstUnusedIndex: number }> {
   const all: DerivedAddress[] = [];
   let firstUnused = 0;
@@ -116,12 +118,12 @@ async function scanChain(
   let i = 0;
   // Keep deriving until we hit GAP_LIMIT consecutive unused addresses, but
   // probe a whole batch of indices concurrently on each pass.
-  while (gap < GAP_LIMIT) {
+  while (gap < GAP_LIMIT || i < floor) {
     const batch = Array.from({ length: BATCH }, (_, n) =>
       deriveAddress(root, kind, change, i + n),
     );
     const used = await Promise.all(batch.map((d) => isUsed(d.address)));
-    for (let n = 0; n < batch.length && gap < GAP_LIMIT; n++) {
+    for (let n = 0; n < batch.length && (gap < GAP_LIMIT || i + n < floor); n++) {
       all.push(batch[n]);
       if (used[n]) {
         firstUnused = i + n + 1;
@@ -179,23 +181,25 @@ async function scanSingleKind(
   opts?: { deep?: boolean },
 ): Promise<AccountSnapshot> {
   const scriptKind = scriptKindOf(kind);
+  // Never stop short of a paid NectarPay sale (receive addresses only).
+  const floor = saleFloor("TXC", () => deriveAddress(root, kind, 0, 0).address);
   const hint = opts?.deep ? null : readHint(root, kind);
   let ext: { all: DerivedAddress[]; firstUnusedIndex: number };
   let int: { all: DerivedAddress[]; firstUnusedIndex: number };
   if (hint) {
     const [e, i] = await Promise.all([
-      scanChainFast(root, kind, 0, hint.extUsed),
+      scanChainFast(root, kind, 0, Math.max(hint.extUsed, floor)),
       scanChainFast(root, kind, 1, hint.intUsed),
     ]);
     if (e.overflowed || i.overflowed) {
       // Activity blew past our fast window — fall back to full gap-limit walk.
-      [ext, int] = await Promise.all([scanChain(root, kind, 0), scanChain(root, kind, 1)]);
+      [ext, int] = await Promise.all([scanChain(root, kind, 0, floor), scanChain(root, kind, 1)]);
     } else {
       ext = e;
       int = i;
     }
   } else {
-    [ext, int] = await Promise.all([scanChain(root, kind, 0), scanChain(root, kind, 1)]);
+    [ext, int] = await Promise.all([scanChain(root, kind, 0, floor), scanChain(root, kind, 1)]);
   }
   // Pull UTXOs only from addresses up to firstUnusedIndex on each chain.
   const usedExt = ext.all.slice(0, Math.max(ext.firstUnusedIndex, 1));
@@ -324,7 +328,9 @@ export async function scanAccount(
     others.map(async (k) => {
       if (!opts?.deep) {
         const hint = readHint(root, k);
-        const known = hint ? hint.extUsed + hint.intUsed : 0;
+        const known =
+          (hint ? hint.extUsed + hint.intUsed : 0) +
+          saleFloor("TXC", () => deriveAddress(root, k, 0, 0).address);
         if (known === 0) {
           // Cheap probe window: an unused index 0 does NOT mean the branch is
           // empty — funds can land at any index (e.g. bridge deposits at /0/4).

@@ -3,6 +3,7 @@
  * only. Uses persisted hint to keep refreshes cheap after the first deep
  * scan.
  */
+import { saleFloor } from "@/lib/nectar/sale-floors";
 import type { BIP32Interface } from "bip32";
 import {
   deriveAddress,
@@ -61,11 +62,14 @@ function writeHint(root: BIP32Interface, kind: AddressKind, extUsed: number, int
 }
 
 async function scanChain(
-  root: BIP32Interface, kind: AddressKind, change: 0 | 1,
+  root: BIP32Interface,
+  kind: AddressKind,
+  change: 0 | 1,
+  floor = 0,
 ): Promise<{ all: DerivedAddress[]; firstUnusedIndex: number }> {
   const all: DerivedAddress[] = [];
   let firstUnused = 0, gap = 0, i = 0;
-  while (gap < GAP_LIMIT) {
+  while (gap < GAP_LIMIT || i < floor) {
     const d = deriveAddress(root, kind, change, i);
     all.push(d);
     const stats = await getAddressStats(d.address);
@@ -102,19 +106,21 @@ export async function scanDogeAccount(
   kind: AddressKind,
   opts?: { deep?: boolean },
 ): Promise<AccountSnapshot> {
+  // Never stop short of a paid NectarPay sale (receive addresses only).
+  const floor = saleFloor("DOGE", () => deriveAddress(root, kind, 0, 0).address);
   const hint = opts?.deep ? null : readHint(root, kind);
   let ext: { all: DerivedAddress[]; firstUnusedIndex: number };
   let int: { all: DerivedAddress[]; firstUnusedIndex: number };
   if (hint) {
     const [e, i] = await Promise.all([
-      scanChainFast(root, kind, 0, hint.extUsed),
+      scanChainFast(root, kind, 0, Math.max(hint.extUsed, floor)),
       scanChainFast(root, kind, 1, hint.intUsed),
     ]);
     if (e.overflowed || i.overflowed) {
-      [ext, int] = await Promise.all([scanChain(root, kind, 0), scanChain(root, kind, 1)]);
+      [ext, int] = await Promise.all([scanChain(root, kind, 0, floor), scanChain(root, kind, 1)]);
     } else { ext = e; int = i; }
   } else {
-    [ext, int] = await Promise.all([scanChain(root, kind, 0), scanChain(root, kind, 1)]);
+    [ext, int] = await Promise.all([scanChain(root, kind, 0, floor), scanChain(root, kind, 1)]);
   }
 
   const usedExt = ext.all.slice(0, Math.max(ext.firstUnusedIndex, 1));

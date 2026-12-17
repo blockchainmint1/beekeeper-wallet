@@ -18,9 +18,18 @@ import { signMessageWithKey } from "@/lib/txc/message-sign";
 import { DERIVATION_PATHS as TXC_PATHS } from "@/lib/txc/network";
 import { deriveAddress } from "@/lib/txc/wallet";
 import type { CashoutAsset } from "@/lib/vectorpay";
+import { saleFloor } from "@/lib/nectar/sale-floors";
 
 export const ROUNDUP_CHAINS: StableEvmChainId[] = ["eth", "base", "bsc"];
 export const ROUNDUP_ADDRESS_COUNT = 20;
+
+/**
+ * How many EVM addresses to check: the usual count, or further when NectarPay
+ * recorded a paid sale beyond it (src/lib/nectar/sale-floors.ts).
+ */
+export function evmAddressCount(root: BIP32Interface, base: number): number {
+  return Math.max(base, saleFloor("EVM", () => deriveEvmAddresses(root, 1, 0)[0]!.address));
+}
 const TOKEN_GAS = 90_000n;
 const NATIVE_GAS = 21_000n;
 
@@ -53,7 +62,7 @@ export async function scanEvmCashable(
   root: BIP32Interface,
   chains: StableEvmChainId[],
 ): Promise<EvmCashRow[]> {
-  const addrs = deriveEvmAddresses(root, ROUNDUP_ADDRESS_COUNT, 0);
+  const addrs = deriveEvmAddresses(root, evmAddressCount(root, ROUNDUP_ADDRESS_COUNT), 0);
   const perChain = await Promise.all(
     chains.map(async (chain) => {
       const tokens = tokensFor(chain);

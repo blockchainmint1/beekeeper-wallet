@@ -123,7 +123,7 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const NECTAR_LINK_PATH = /^\/api\/public\/v1\/wallet-link(\/status)?$/;
+const NECTAR_LINK_PATH = /^\/api\/public\/v1\/wallet-link(\/status|\/sales)?$/;
 
 /**
  * The only shapes /api/nectar/link forwards (round-2 audit 2.4): the
@@ -134,7 +134,7 @@ const NECTAR_LINK_PATH = /^\/api\/public\/v1\/wallet-link(\/status)?$/;
 export function isLinkProxyShape(url: URL): boolean {
   if (NECTAR_LINK_PATH.test(url.pathname)) {
     const token = url.searchParams.get("token");
-    return url.pathname.endsWith("/status") || (!!token && /^[A-Za-z0-9._~-]{8,512}$/.test(token));
+    return url.pathname.endsWith("/status") || url.pathname.endsWith("/sales") || (!!token && /^[A-Za-z0-9._~-]{8,512}$/.test(token));
   }
   return UUID_RE.test(url.searchParams.get("id") ?? "");
 }

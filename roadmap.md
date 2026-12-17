@@ -1,5 +1,12 @@
 # Roadmap
 
+## NectarPay sale finder (2026-12-17)
+- [x] BeeKeeper half: signed "where did my sales land?" question, answer proved against the wallet's own keys, every balance check (BTC, LTC, DOGE, TXC, ISK, Ethereum/Base/BNB incl. cash-out round-up) looks at least as far as the furthest paid sale; Settings → Ecosystem link → "Find my NectarPay sales"
+- [ ] NectarPay half: add `POST /api/public/v1/wallet-link/sales` (docs/nectarpay-sales-locator-request.md) — waits on Bobby pasting the request into the NectarPay project; until then the button says NectarPay can't answer yet
+- [ ] End-to-end test against the real NectarPay answer once it exists
+- [ ] Later: more than 200 addresses per network, and sales on extra Tron addresses (flagged in the app, not yet checked)
+- [ ] Send this change to the auditor; hold publication until clearance of the exact current version
+
 ## Simplified wallet header (2026-12-17)
 - [x] Move wallet switching and every add-wallet control into Settings → Your wallets; remove the header picker and + menu
 - [x] Add a Home button on full-wallet screens back to the simplified dashboard, without a redundant Home button on the dashboard itself

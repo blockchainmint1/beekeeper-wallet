@@ -86,6 +86,8 @@ export async function scanEvmAddresses(
     contracts: contracts as never,
     allowFailure: true,
     multicallAddress: MULTICALL3_ADDRESS,
+    // Long scans (NectarPay sale markers) go out in fewer, larger requests.
+    ...(addresses.length > 20 ? { batchSize: 16_384 } : {}),
   })) as ReadonlyArray<{ status: "success" | "failure"; result?: unknown }>;
 
   const perAddress = 1 + tokens.length;
