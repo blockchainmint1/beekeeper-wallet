@@ -38,6 +38,14 @@ function PrivacyPage() {
         unlocked.
       </p>
 
+      <h2>Buying TSD from a person on Seeds</h2>
+      <p>
+        Top up can list people selling TSD on Seeds (<code>seeds.honest.money</code>). Loading that list
+        sends nothing about your wallet. When you tap a Seeds button, your wallet&apos;s public TSD
+        receiving address is added to the link so Seeds can deliver the coins to you. The trade,
+        payment and any dispute happen on Seeds under its own terms and privacy policy.
+      </p>
+
       <h2>What we ask the network</h2>
       <p>
         To show balances and broadcast transactions, the app talks to public TEXITcoin

@@ -154,5 +154,11 @@ Read-only snapshots: Cannabis Coins `186cbc13`, SEEDS `e045e81d`, Nectar Give Wa
 - **Buy TSD from a person (SEEDS P2P)**: public no-key seller list (`/api/public/v1/p2p/offers?asset=TSD&side=sell`) plus a buy link carrying the wallet's own TSD address and an app tag; the trade, payment and release all happen on SEEDS. Display only — no keys, no credential.
 - Patterns to mirror from Nectar Give: only a fully validated `ready` reply is saved or shown; address never re-pointed; 24h re-check; daily first-time-wallet ceiling and per-minute limiter counted in our own database; nothing read back from browser storage.
 - [ ] Blocked on TSD Bridge: BeeKeeper is not a receiving partner there (only `np-give` and `cannabiscoins`). Needs a partner name, its own credential handed to Bobby privately, and the bridge-side partner list/database change, each through the bridge's auditor.
-- [ ] Decide which of the two to build first, and whether the bank top-up fee stays 3% when USDC-address top-ups are free.
+- **Decision (Bobby, 2026-12-17): build all of them.**
+- [x] Seeds seller list built inside Top up (`src/lib/seeds/*`, `SeedsSellersPanel.tsx`), privacy page updated; 7 new tests; browser check against the live Seeds list passed. Not published; needs auditor review. It sits inside Top up, so the live site shows it only once `TOPUP_LIVE` is flipped (or via the tester unlock).
+- [x] Request to TSD Bridge written: `docs/tsd-receiving-partner-request-2026-12-17.md` (replaces the Nov 11 mint-address request).
+- [ ] Bobby hands the request to the TSD Bridge project; wait for partner name, credential and terms.
+- [ ] Then build the USDC-address registration (switched off), wire it into `destinationFor()` for live bank top-ups, and send to the auditor.
+- [ ] One real Seeds purchase delivered to a BeeKeeper wallet, watched, after publication.
+- [ ] Open: whether the bank top-up fee stays 3% when USDC-address top-ups are free.
 - [ ] Unverified: whether either sister wallet has completed a real deposit end to end (CannabisCoins' 11.11 USDC test and NectarGIVE's ~$20 Seeds purchase were still open in the snapshots read).

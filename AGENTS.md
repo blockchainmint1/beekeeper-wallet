@@ -36,3 +36,4 @@
 - BTC/LTC/DOGE scans fail on any discovery, UTXO or legacy-transaction read failure and save hints only after complete success; screens retain prior data or show unavailable, never an empty balance inferred from failure.
 - Blockbook basic replies may omit unconfirmedBalance (zero only when absent); BTC/DOGE/BSC history uses replyBlockbookTransactions, allowing omitted transactions only with numeric txs === 0, so valid unused addresses work without hiding failed reads.
 - Freeze source changes between audit clearance and publishing; publishing ships the current version, not a previously reviewed commit.
+- Seeds seller list (`src/lib/seeds/*`, shown inside Top up) is display and links only: one server read with no wallet data, every row validated, links built only on the fixed Seeds origin, and the wallet's T… address added only to a link the person taps — BeeKeeper never trades or holds anything for a P2P purchase.

@@ -20,7 +20,8 @@ import { useWallet } from "@/lib/txc/wallet-context";
 import { copyToClipboard } from "@/lib/clipboard";
 import { EVM_CHAINS } from "@/lib/chains/evm";
 import { BRIDGE_MIN_NET_USD, TOPUP_FEE_PERCENT } from "@/lib/bridge/fees";
-import { signTopup } from "@/lib/bridge/sign";
+import { signTopup, topupWalletAddresses } from "@/lib/bridge/sign";
+import { SeedsSellersPanel } from "@/components/wallet/SeedsSellersPanel";
 import type { TopupLine } from "@/lib/bridge/history";
 import {
   openTopupAccount,
@@ -340,6 +341,8 @@ export function TopupDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         )}
 
         {error && <p className="text-sm text-destructive">{error}</p>}
+
+        <SeedsSellersPanel address={root ? topupWalletAddresses(root).address : null} />
       </DialogContent>
     </Dialog>
   );
