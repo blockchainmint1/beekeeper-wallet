@@ -2,14 +2,21 @@
  * "Find my NectarPay sales": asks NectarPay how far its paid sales reach on
  * each network, proves the answer against this wallet's own keys, and makes
  * every balance check look at least that far. Shown under Linked apps once a
- * NectarPay store is linked.
+ * NectarPay store is linked, and for as long as saved markers exist (so they
+ * can still be reset after unlinking).
  */
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, SearchCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWallet } from "@/lib/txc/wallet-context";
-import { MAX_SALE_ADDRESSES, readSaleFloors, saveSaleFloors } from "@/lib/nectar/sale-floors";
+import {
+  MAX_SALE_ADDRESSES,
+  SALE_FLOORS_EVENT,
+  clearSaleFloors,
+  readSaleFloors,
+  saveSaleFloors,
+} from "@/lib/nectar/sale-floors";
 import {
   SalesNotOfferedError,
   checkSales,
@@ -48,7 +55,7 @@ function rowText(r: SaleCheckRow): string {
   }
 }
 
-export function NectarSalesCheck() {
+export function NectarSalesCheck({ linked }: { linked: boolean }) {
   const { unlocked, root } = useWallet();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -58,11 +65,32 @@ export function NectarSalesCheck() {
   const [unlinked, setUnlinked] = useState(false);
   const [lastChecked, setLastChecked] = useState<string | null>(null);
 
+  const [hasMarkers, setHasMarkers] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [wasReset, setWasReset] = useState(false);
+
   useEffect(() => {
-    setLastChecked(readSaleFloors()?.checkedAt ?? null);
+    const sync = () => {
+      const store = readSaleFloors();
+      setLastChecked(store?.checkedAt ?? null);
+      setHasMarkers(!!store && Object.keys(store.chains).length > 0);
+    };
+    sync();
+    window.addEventListener(SALE_FLOORS_EVENT, sync);
+    return () => window.removeEventListener(SALE_FLOORS_EVENT, sync);
   }, [unlocked]);
 
   if (!unlocked?.mnemonic || !root) return null;
+  if (!linked && !hasMarkers && !wasReset) return null;
+
+  function reset() {
+    clearSaleFloors();
+    setConfirmReset(false);
+    setResult(null);
+    setWasReset(true);
+    // Balances were read with the wider search; read them again.
+    void qc.invalidateQueries();
+  }
 
   async function run() {
     if (!unlocked?.mnemonic || !root) return;
@@ -71,6 +99,8 @@ export function NectarSalesCheck() {
     setNotOffered(false);
     setUnlinked(false);
     setResult(null);
+    setWasReset(false);
+    setConfirmReset(false);
     try {
       const reply = await fetchNectarSales({
         mnemonic: unlocked.mnemonic,
@@ -151,6 +181,37 @@ export function NectarSalesCheck() {
         </p>
       )}
       {error && <p className="text-xs text-destructive">{error}</p>}
+      {wasReset && (
+        <p className="text-xs text-muted-foreground" data-testid="nectar-sales-reset-done">
+          Saved sale markers were forgotten. BeeKeeper is back to checking the usual addresses — tap
+          Check to find your NectarPay sales again.
+        </p>
+      )}
+      {hasMarkers && !confirmReset && (
+        <button
+          type="button"
+          className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          onClick={() => setConfirmReset(true)}
+        >
+          Forget saved sale markers
+        </button>
+      )}
+      {hasMarkers && confirmReset && (
+        <div className="space-y-1.5 rounded-md border border-dashed px-2.5 py-2">
+          <p className="text-xs text-muted-foreground">
+            BeeKeeper will go back to checking only the usual addresses. A sale paid to a later
+            address may stop showing until you tap Check again. No money moves.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="destructive" onClick={reset}>
+              Forget markers
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)}>
+              Keep them
+            </Button>
+          </div>
+        </div>
+      )}
       {!result && lastChecked && (
         <p className="text-[11px] text-muted-foreground">
           Last checked {new Date(lastChecked).toLocaleString()}.

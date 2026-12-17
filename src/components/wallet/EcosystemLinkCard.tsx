@@ -157,7 +157,7 @@ export function EcosystemLinkCard() {
             </div>
           ))
         )}
-        {!seedless && links.some((l) => l.app.toLowerCase().includes("nectar")) && <NectarSalesCheck />}
+        {!seedless && <NectarSalesCheck linked={links.some((l) => l.app.toLowerCase().includes("nectar"))} />}
         {links.length > 0 && (
           <p className="text-[11px] text-muted-foreground">
             Unlinking only forgets it on this device — the app keeps the public keys it already has.

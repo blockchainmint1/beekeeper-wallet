@@ -17,7 +17,7 @@ for (const coin of ["isk", "btc", "ltc", "doge"] as const) {
 }
 
 const { checkSales, parseSalesReply, walletSaleDerivers, buildSalesRequest } = await import("./sales");
-const { MAX_SALE_ADDRESSES, SALE_FLOORS_BASE, readSaleFloors, saleFloor, saveSaleFloors } = await import(
+const { MAX_SALE_ADDRESSES, SALE_FLOORS_BASE, clearSaleFloors, readSaleFloors, saleFloor, saveSaleFloors } = await import(
   "./sale-floors"
 );
 const { canonicalJson } = await import("./link");
@@ -115,16 +115,30 @@ describe("proving NectarPay's answer against the wallet's own keys", () => {
     expect(check.floors).toEqual({});
   });
 
-  it("caps a far-away number, says so, and never derives there", () => {
+  it("proves a far-away number before capping what it stores", () => {
     const spy = vi.fn(derive.LTC);
     const check = checkSales(
-      parseSalesReply({ linked: true, chains: [row("LTC", 90_000_000, "ltc1qsomethingfarawayaddress000")] }),
+      parseSalesReply({ linked: true, chains: [row("LTC", 90_000_000, derive.LTC(90_000_000))] }),
       { ...derive, LTC: spy },
     );
     expect(check.rows[0]?.status).toBe("capped");
     expect(check.allCovered).toBe(false);
     expect(check.floors.LTC?.through).toBe(MAX_SALE_ADDRESSES - 1);
-    expect(spy.mock.calls.map((c) => c[0])).toEqual([0]);
+    expect(spy.mock.calls.map((c) => c[0])).toEqual([90_000_000, 0]);
+  });
+
+  it("stores nothing for a far-away number with an address that isn't this wallet's", () => {
+    for (const addr of ["ltc1qsomethingfarawayaddress000", derive.LTC(5), walletSaleDerivers(other).LTC(90_000_000)]) {
+      const check = checkSales(parseSalesReply({ linked: true, chains: [row("LTC", 90_000_000, addr)] }), derive);
+      expect(check.rows[0]?.status).toBe("mismatch");
+      expect(check.floors).toEqual({});
+    }
+    const edge = checkSales(
+      parseSalesReply({ linked: true, chains: [row("EVM", MAX_SALE_ADDRESSES, derive.EVM(MAX_SALE_ADDRESSES - 1))] }),
+      derive,
+    );
+    expect(edge.rows[0]?.status).toBe("mismatch");
+    expect(edge.floors).toEqual({});
   });
 
   it("flags sales on a single-address network past address #0", () => {
@@ -158,6 +172,17 @@ describe("sale markers", () => {
     expect(s?.chains.EVM?.through).toBe(57);
     expect(s?.chains.EVM?.paid).toBe(150);
     expect(s?.chains.BTC?.through).toBe(3);
+  });
+
+  it("forgets the markers on reset and takes verified ones back afterwards", () => {
+    saveSaleFloors({ EVM: { anchor: derive.EVM(0), through: 199, paid: 9 }, BTC: { anchor: derive.BTC(0), through: 31, paid: 2 } });
+    expect(evmAddressCount(root, ROUNDUP_ADDRESS_COUNT)).toBe(200);
+    clearSaleFloors();
+    expect(readSaleFloors()).toBeNull();
+    expect(saleFloor("BTC", () => derive.BTC(0))).toBe(0);
+    expect(evmAddressCount(root, ROUNDUP_ADDRESS_COUNT)).toBe(ROUNDUP_ADDRESS_COUNT);
+    saveSaleFloors({ EVM: { anchor: derive.EVM(0), through: 40, paid: 9 } });
+    expect(saleFloor("EVM", () => derive.EVM(0))).toBe(41);
   });
 
   it("is capped and ignores a corrupted store", () => {

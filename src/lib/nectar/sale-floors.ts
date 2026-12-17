@@ -97,6 +97,21 @@ export function saveSaleFloors(next: Partial<Record<SaleChain, SaleFloor>>, now 
 }
 
 /**
+ * Forget every marker for the current wallet. Scans go back to the usual
+ * look-ahead; nothing on any network changes, and running the sale check
+ * again brings verified markers back.
+ */
+export function clearSaleFloors(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(scopedKey(SALE_FLOORS_BASE));
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SALE_FLOORS_EVENT));
+  } catch {
+    /* storage disabled — nothing to forget */
+  }
+}
+
+/**
  * How many addresses (from #0) a scan of `chain` must check at minimum, or 0
  * when there is no marker for this wallet. `anchor` is only evaluated when a
  * marker exists, so wallets that never linked NectarPay pay nothing.

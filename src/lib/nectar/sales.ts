@@ -162,20 +162,20 @@ export function checkSales(reply: SalesReply, derive: SaleDerivers): SaleCheck {
       rows.push({ ...base, status: c.highestIndex === 0 ? "covered" : "unsupported" });
       continue;
     }
-    // Never derive at an attacker-chosen huge index.
-    const capped = c.highestIndex >= MAX_SALE_ADDRESSES;
+    // Always prove the address at the reported number, however far away it is:
+    // deriving costs the same at any index, and the reply parser already
+    // bounds it. Only what is STORED is capped (MAX_SALE_ADDRESSES).
     let mine = false;
-    if (!capped) {
-      try {
-        mine = same(derive[c.chain](c.highestIndex), c.highestAddress);
-      } catch {
-        mine = false;
-      }
-      if (!mine) {
-        rows.push({ ...base, status: "mismatch" });
-        continue;
-      }
+    try {
+      mine = same(derive[c.chain](c.highestIndex), c.highestAddress);
+    } catch {
+      mine = false;
     }
+    if (!mine) {
+      rows.push({ ...base, status: "mismatch" });
+      continue;
+    }
+    const capped = c.highestIndex >= MAX_SALE_ADDRESSES;
     floors[c.chain] = {
       anchor: derive[c.chain](0),
       through: capped ? MAX_SALE_ADDRESSES - 1 : c.highestIndex,
