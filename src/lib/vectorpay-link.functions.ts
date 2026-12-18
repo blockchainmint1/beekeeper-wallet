@@ -11,12 +11,14 @@ import { makeNonceGuard } from "@/lib/security/seen-nonce";
 import { LOOKUP_MAX_AGE_MS } from "@/lib/cashout/proof";
 import { makeKeyedLimiter } from "@/lib/security/keyed-limit";
 import { checkSetupUrl } from "@/lib/vectorpay-embed";
+import { readCapped } from "@/lib/security/read-capped";
 import {
   CONFIRM_LINK_DETAIL,
   OTHER_WALLET_DETAIL,
   mayClaimAfterRedeem,
   mayClaimAfterSetup,
   ownerDecision,
+  setupStartDecision,
   type OwnerAction,
   type OwnerDecision,
 } from "@/lib/cashout/account-owner";
@@ -172,6 +174,7 @@ export const vectorPayLinkStatus = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const proof = await proveWallet(data, "lookup");
     if (proof.problem !== null) return refused(proof.problem);
+    if (statusLimiter(data.accountRef)) return refused(TOO_MANY_DETAIL);
     const reply = await callLinkEndpoint({ accountRef: data.accountRef });
     if (proof.decision === "unclaimed") {
       return {
@@ -183,7 +186,8 @@ export const vectorPayLinkStatus = createServerFn({ method: "POST" })
         needsConfirm: reply.ok && reply.linked,
       };
     }
-    return { ...reply, needsConfirm: false };
+    const { setupWallet: _setupWallet, ...shown } = reply;
+    return { ...shown, needsConfirm: false };
   });
 
 /* ------------------------------------------------------------------ */
@@ -196,10 +200,20 @@ export interface VectorPaySetupStart {
   offered: boolean;
   url: string | null;
   detail: string;
+  /** VectorPay already knows this ID and this wallet isn't its owner here: use the link code. */
+  needsCode?: boolean;
+  /** This wallet's own earlier form made the link: ask "finished?" instead of opening a new form. */
+  resume?: boolean;
 }
 
 /** A wallet may open a handful of setup forms every 10 minutes. */
 const setupLimiter = makeKeyedLimiter(8, 10 * 60_000);
+/** The open form asks "finished?" every 6 s (100 per 10 minutes); leave room for nudges. */
+const finishLimiter = makeKeyedLimiter(150, 10 * 60_000);
+/** A plain status check runs when Cash out opens. */
+const statusLimiter = makeKeyedLimiter(30, 10 * 60_000);
+const SETUP_REPLY_MAX_BYTES = 4_000;
+const TOO_MANY_DETAIL = "Too many tries right now — wait a few minutes and try again.";
 
 async function callSetupEndpoint(input: { accountRef: string; walletAddress: string }): Promise<VectorPaySetupStart> {
   const notOffered: VectorPaySetupStart = { ok: false, offered: false, url: null, detail: "VectorPay's in-wallet setup isn't available yet." };
@@ -227,7 +241,9 @@ async function callSetupEndpoint(input: { accountRef: string; walletAddress: str
   try {
     const response = await fetch(url, {
       method: "POST",
-      redirect: "error",
+      // "manual", not "error": the published runtime refuses "error" before the
+      // request is sent (review 2026-12-18 R1). Any redirect means "not offered".
+      redirect: "manual",
       signal: AbortSignal.timeout(15_000),
       headers: {
         accept: "application/json",
@@ -239,7 +255,9 @@ async function callSetupEndpoint(input: { accountRef: string; walletAddress: str
     });
     // A missing route answers 404, 405 or (when asked for JSON) 406.
     if (response.status === 404 || response.status === 405 || response.status === 406) return notOffered;
-    const text = (await response.text()).slice(0, 4000);
+    if ((response.status >= 300 && response.status < 400) || response.type === "opaqueredirect") return notOffered;
+    const text = await readCapped(response, SETUP_REPLY_MAX_BYTES);
+    if (text === null) return notOffered;
     let json: { setup_url?: unknown; error?: unknown } | null = null;
     try {
       json = JSON.parse(text) as { setup_url?: unknown; error?: unknown };
@@ -265,6 +283,8 @@ async function callSetupEndpoint(input: { accountRef: string; walletAddress: str
  * Open VectorPay's setup form for this wallet. The wallet proves itself the
  * same way as for a bank lookup; a wallet that isn't the ID's recorded owner
  * is refused. Starting never claims the ID and never returns bank details.
+ * For an ID nobody owns here, VectorPay is asked first and no form is opened
+ * when it already knows the ID (review 2026-12-18 R2b).
  */
 export const startVectorPaySetup = createServerFn({ method: "POST" })
   .inputValidator((data) => statusSchema.parse(data))
@@ -272,8 +292,19 @@ export const startVectorPaySetup = createServerFn({ method: "POST" })
     const proof = await proveWallet(data, "lookup");
     if (proof.problem !== null) return { ok: false, offered: true, url: null, detail: proof.problem };
     if (setupLimiter(data.accountRef)) {
-      return { ok: false, offered: true, url: null, detail: "Too many tries right now — wait a few minutes and try again." };
+      return { ok: false, offered: true, url: null, detail: TOO_MANY_DETAIL };
     }
+    // No partner secret here: nothing can be asked, so fall back to the plain steps.
+    if (!process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim()) {
+      return callSetupEndpoint({ accountRef: data.accountRef, walletAddress: data.address });
+    }
+    const status = proof.decision === "ok" ? null : await callLinkEndpoint({ accountRef: data.accountRef });
+    const next = setupStartDecision(proof.decision, status, data.address);
+    if (next === "retry") {
+      return { ok: false, offered: true, url: null, detail: "Couldn't check this wallet with VectorPay right now. Try again in a minute." };
+    }
+    if (next === "needs-code") return { ok: false, offered: true, url: null, detail: CONFIRM_LINK_DETAIL, needsCode: true };
+    if (next === "resume") return { ok: false, offered: true, url: null, detail: "Picking up where you left off.", resume: true };
     return callSetupEndpoint({ accountRef: data.accountRef, walletAddress: data.address });
   });
 
@@ -288,6 +319,7 @@ export const finishVectorPaySetup = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const proof = await proveWallet(data, "setup");
     if (proof.problem !== null) return refused(proof.problem);
+    if (finishLimiter(data.accountRef)) return refused(TOO_MANY_DETAIL);
     const reply = await callLinkEndpoint({ accountRef: data.accountRef });
     const { setupWallet: _setupWallet, ...shown } = reply;
     if (proof.decision === "ok") return { ...shown, needsConfirm: false };

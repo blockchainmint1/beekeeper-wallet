@@ -38,7 +38,8 @@ export async function bridgeFetch<T = Record<string, unknown>>(
       method,
       headers,
       body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
-      redirect: "error",
+      // "manual", not "error": the published runtime refuses "error" before sending. A redirect is then a non-OK reply.
+      redirect: "manual",
       signal: AbortSignal.timeout(20_000),
     });
     const text = await res.text();

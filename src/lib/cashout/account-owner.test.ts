@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mayClaimAfterRedeem, mayClaimAfterSetup, ownerDecision } from "./account-owner";
+import { mayClaimAfterRedeem, mayClaimAfterSetup, ownerDecision, setupStartDecision } from "./account-owner";
 
 describe("who owns a VectorPay customer ID (round-4 N2, round-5 §3)", () => {
   it("a link code can claim an unowned customer ID", () => {
@@ -52,5 +52,29 @@ describe("finishing the in-wallet bank setup", () => {
   });
   it("a different wallet than the recorded owner is refused before anything else", () => {
     expect(ownerDecision("TOwner", "TSomeoneElse", "setup")).toBe("other-wallet");
+  });
+});
+
+describe("opening the in-wallet setup form (review 2026-12-18 R2b)", () => {
+  const linked = (setupWallet: string | null) => ({ ok: true, linked: true, setupWallet });
+  it("the ID's recorded owner may always open the form", () => {
+    expect(setupStartDecision("ok", null, "TOwner")).toBe("start");
+  });
+  it("an unowned ID VectorPay has never seen may open the form", () => {
+    expect(setupStartDecision("unclaimed", { ok: true, linked: false, setupWallet: null }, "TNew")).toBe("start");
+  });
+  it("an unowned ID VectorPay already knows gets the link code, not a form", () => {
+    expect(setupStartDecision("unclaimed", linked(null), "TStranger")).toBe("needs-code");
+    expect(setupStartDecision("unclaimed", linked("TOwner"), "TStranger")).toBe("needs-code");
+  });
+  it("the wallet whose own form made the link picks up where it left off", () => {
+    expect(setupStartDecision("unclaimed", linked("TOwner"), "TOwner")).toBe("resume");
+  });
+  it("no form is opened when VectorPay can't be asked", () => {
+    expect(setupStartDecision("unclaimed", { ok: false, linked: false }, "TNew")).toBe("retry");
+    expect(setupStartDecision("unclaimed", null, "TNew")).toBe("retry");
+  });
+  it("never opens a form for another wallet's ID", () => {
+    expect(setupStartDecision("other-wallet", linked("TOwner"), "TStranger")).toBe("retry");
   });
 });

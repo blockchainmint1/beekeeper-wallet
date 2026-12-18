@@ -184,4 +184,7 @@ Read-only snapshots: Cannabis Coins `186cbc13`, SEEDS `e045e81d`, Nectar Give Wa
 - [x] BeeKeeper's half of the in-wallet form: signed start, framed VectorPay page, automatic move to "Cash out $X" (`docs/vectorpay-embedded-setup-request.md`).
 - [ ] VectorPay builds its half (setup session, framed form, `setup_wallet` on link status) — waits on the VectorPay project.
 - [ ] Joint test with a sandbox bank, a bank that signs in on its own site, and an iPhone.
-- [ ] Auditor review of this change before publishing.
+- [x] Auditor review 2026-12-18 repairs: R1 (`redirect: "manual"` on the setup call), R2 (two rules added to the VectorPay request), R2b (no setup form for an already-linked, unowned ID), P1 (same redirect fix in the Bridge client), advisories (call limits on status and finish, capped reply read, nudge throttle, recovery-words line under the form).
+- [ ] Bridge sandbox webhook delivery: re-test on the published site now that Bridge calls no longer use `redirect: "error"` (unproven as the cause).
+- [ ] Joint test addition: pop-up bank sign-in from inside the frame under BeeKeeper's `Cross-Origin-Opener-Policy: same-origin`.
+- [ ] Auditor re-check of the repair commit before publishing.

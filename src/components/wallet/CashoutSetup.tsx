@@ -30,6 +30,8 @@ type Phase = "idle" | "starting" | "frame" | "manual";
 /** How often to ask VectorPay whether the form is finished, and for how long. */
 const POLL_MS = 6_000;
 const POLL_LIMIT_MS = 30 * 60_000;
+/** The form's "done" message may trigger at most one check in this long. */
+const NUDGE_GAP_MS = 3_000;
 
 export function CashoutSetup({
   root,
@@ -60,9 +62,11 @@ export function CashoutSetup({
   const [error, setError] = useState<string | null>(null);
   const [showCode, setShowCode] = useState(false);
   const checking = useRef(false);
+  const lastNudge = useRef(0);
 
-  const check = useCallback(async () => {
-    if (checking.current) return;
+  /** Ask VectorPay whether setup is finished. "owned" = this wallet is now the ID's owner, no bank yet. */
+  const check = useCallback(async (): Promise<"linked" | "needs-code" | "owned" | "pending"> => {
+    if (checking.current) return "pending";
     checking.current = true;
     try {
       const accountRef = await cashoutCustomerId(root);
@@ -70,11 +74,15 @@ export function CashoutSetup({
       if (reply.ok && reply.needsConfirm) {
         setPhase("manual");
         onNeedsCode(reply.detail);
-      } else if (reply.ok && reply.linked && reply.bank) {
-        onLinked({ firstName: reply.firstName, bank: reply.bank });
+        return "needs-code";
       }
+      if (reply.ok && reply.linked && reply.bank) {
+        onLinked({ firstName: reply.firstName, bank: reply.bank });
+        return "linked";
+      }
+      return reply.ok && reply.linked ? "owned" : "pending";
     } catch {
-      /* try again on the next tick */
+      return "pending"; // try again on the next tick
     } finally {
       checking.current = false;
     }
@@ -87,8 +95,14 @@ export function CashoutSetup({
     const onMessage = (event: MessageEvent) => {
       const nudge = readSetupMessage(event.origin, event.data);
       if (!nudge) return;
-      if (nudge.kind === "height") setHeight(nudge.height);
-      else void check();
+      if (nudge.kind === "height") {
+        setHeight(nudge.height);
+        return;
+      }
+      const now = Date.now();
+      if (now - lastNudge.current < NUDGE_GAP_MS) return;
+      lastNudge.current = now;
+      void check();
     };
     window.addEventListener("message", onMessage);
     const timer = window.setInterval(() => {
@@ -111,7 +125,23 @@ export function CashoutSetup({
     setPhase("starting");
     try {
       const accountRef = await cashoutCustomerId(root);
-      const reply = await startVectorPaySetup({ data: { accountRef, ...(await signBankLookup(root, accountRef)) } });
+      let reply = await startVectorPaySetup({ data: { accountRef, ...(await signBankLookup(root, accountRef)) } });
+      if (reply.resume) {
+        // This wallet's earlier form already made the link: finish it, then open the bank step if one is still missing.
+        const outcome = await check();
+        if (outcome === "linked" || outcome === "needs-code") return;
+        if (outcome !== "owned") {
+          setError("Couldn't pick up your setup just now. Try again in a minute.");
+          setPhase("idle");
+          return;
+        }
+        reply = await startVectorPaySetup({ data: { accountRef, ...(await signBankLookup(root, accountRef)) } });
+      }
+      if (reply.needsCode) {
+        setPhase("manual");
+        onNeedsCode(reply.detail);
+        return;
+      }
       const safe = reply.ok ? checkSetupUrl(reply.url) : null;
       if (safe) {
         setUrl(safe);
@@ -156,7 +186,10 @@ export function CashoutSetup({
         </div>
         <p className="text-[11px] leading-relaxed">
           This form belongs to VectorPay. BeeKeeper never sees your name, email or bank login, and the form can&apos;t reach
-          your wallet.
+          your wallet.{" "}
+          <span className="font-medium text-foreground">
+            BeeKeeper will never ask for your recovery words or password here.
+          </span>
         </p>
       </div>
     );

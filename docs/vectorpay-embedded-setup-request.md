@@ -56,6 +56,9 @@ Rules:
 - Session token: random (at least 128 bits), stored hashed, single wallet ID, expires in about 30 minutes, usable from one browser until it finishes.
 - If `account_ref` is already linked to an account **with** a bank: return a session whose form shows "You're all set" and sends `done`.
 - If it is linked **without** a bank: the form opens at the bank step for that account, after the usual emailed code proves the visitor is that account's owner.
+- **`setup_wallet` is written exactly once**, by the session that creates the link. A session started for an `account_ref` that is already linked (the "You're all set" case and the "no bank yet" case) never sets or changes it.
+- **Nothing is shown before the emailed code.** A session for an already-linked account shows no account details (name, bank, last 4) until the emailed code is confirmed — including on the "You're all set" screen.
+- BeeKeeper will not normally ask for a session for an ID you already have linked unless the wallet asking is that ID's recorded owner; the two rules above must hold anyway.
 - If the person's email already belongs to a VectorPay account linked to a different wallet ID of the same partner, VectorPay decides (suggest: allow several wallets per account, as the dashboard already does).
 - Errors as JSON: `401 {"error":"unauthorized"}`, `409 {"error":"wallet_linked_to_another_account"}`, `429`. Until this endpoint exists, the current "no such page" answer (404, 405 or 406) is exactly what BeeKeeper expects — it falls back to the link code.
 
@@ -117,3 +120,5 @@ The status reply gains one field:
 3. Same test on an iPhone in Safari and from the home-screen icon.
 4. A second wallet using the first wallet's customer ID is refused.
 5. Closing the window mid-form and reopening continues or restarts cleanly.
+6. A bank sign-in that opens in a pop-up from inside the frame returns correctly. BeeKeeper sends `Cross-Origin-Opener-Policy: same-origin`, which cuts the link between a pop-up and the window that opened it; if the bank step relies on that link, tell us and we decide together.
+7. A session requested for an already-linked ID does not change `setup_wallet` and shows no details before the emailed code.
