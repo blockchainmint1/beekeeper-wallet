@@ -178,3 +178,10 @@ Read-only snapshots: Cannabis Coins `186cbc13`, SEEDS `e045e81d`, Nectar Give Wa
 - [ ] One real Seeds purchase delivered to a BeeKeeper wallet, watched, after publication.
 - [ ] Open: whether the bank top-up fee stays 3% when USDC-address top-ups are free.
 - [ ] Unverified: whether either sister wallet has completed a real deposit end to end (CannabisCoins' 11.11 USDC test and NectarGIVE's ~$20 Seeds purchase were still open in the snapshots read).
+
+## Cash-out rework: set up the bank inside BeeKeeper (2026-12-18)
+- [x] First-time Cash out screen: amount ready, three plain steps, one button; link-code box kept as the fallback with exact instructions and an Open VectorPay button.
+- [x] BeeKeeper's half of the in-wallet form: signed start, framed VectorPay page, automatic move to "Cash out $X" (`docs/vectorpay-embedded-setup-request.md`).
+- [ ] VectorPay builds its half (setup session, framed form, `setup_wallet` on link status) — waits on the VectorPay project.
+- [ ] Joint test with a sandbox bank, a bank that signs in on its own site, and an iPhone.
+- [ ] Auditor review of this change before publishing.

@@ -9,10 +9,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { makeNonceGuard } from "@/lib/security/seen-nonce";
 import { LOOKUP_MAX_AGE_MS } from "@/lib/cashout/proof";
+import { makeKeyedLimiter } from "@/lib/security/keyed-limit";
+import { checkSetupUrl } from "@/lib/vectorpay-embed";
 import {
   CONFIRM_LINK_DETAIL,
   OTHER_WALLET_DETAIL,
   mayClaimAfterRedeem,
+  mayClaimAfterSetup,
   ownerDecision,
   type OwnerAction,
   type OwnerDecision,
@@ -27,6 +30,8 @@ export interface VectorPayLinkReply {
   firstName: string | null;
   bank: { institution: string | null; mask: string; subtype: string | null } | null;
   detail: string;
+  /** Wallet whose in-wallet setup session made this link, as VectorPay recorded it. */
+  setupWallet?: string | null;
 }
 
 async function callLinkEndpoint(input: { code?: string; accountRef: string }): Promise<VectorPayLinkReply> {
@@ -68,6 +73,7 @@ async function callLinkEndpoint(input: { code?: string; accountRef: string }): P
       error?: string;
       customer?: { first_name?: string | null } | null;
       payout_bank?: { institution: string | null; mask: string; subtype: string | null } | null;
+      setup_wallet?: unknown;
     } | null;
     if (!response.ok) {
       const err = json?.error ?? `http_${response.status}`;
@@ -87,6 +93,7 @@ async function callLinkEndpoint(input: { code?: string; accountRef: string }): P
       firstName: json?.customer?.first_name ?? null,
       bank: json?.payout_bank ?? null,
       detail: json?.linked ? "Linked." : "Not linked yet.",
+      setupWallet: typeof json?.setup_wallet === "string" ? json.setup_wallet : null,
     };
   } catch {
     return { ok: false, linked: false, firstName: null, bank: null, detail: "Could not reach VectorPay." };
@@ -177,4 +184,124 @@ export const vectorPayLinkStatus = createServerFn({ method: "POST" })
       };
     }
     return { ...reply, needsConfirm: false };
+  });
+
+/* ------------------------------------------------------------------ */
+/* In-wallet bank setup: VectorPay's own form, framed inside Cash out. */
+/* ------------------------------------------------------------------ */
+
+export interface VectorPaySetupStart {
+  ok: boolean;
+  /** False when VectorPay doesn't offer the in-wallet form (yet): fall back to the code. */
+  offered: boolean;
+  url: string | null;
+  detail: string;
+}
+
+/** A wallet may open a handful of setup forms every 10 minutes. */
+const setupLimiter = makeKeyedLimiter(8, 10 * 60_000);
+
+async function callSetupEndpoint(input: { accountRef: string; walletAddress: string }): Promise<VectorPaySetupStart> {
+  const notOffered: VectorPaySetupStart = { ok: false, offered: false, url: null, detail: "VectorPay's in-wallet setup isn't available yet." };
+  const failed = (detail: string): VectorPaySetupStart => ({ ok: false, offered: true, url: null, detail });
+  const secret = process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim();
+  if (!secret) return notOffered;
+  const linkEndpoint = process.env["VECTORPAY_LINK_URL"]?.trim() || DEFAULT_LINK_URL;
+  const endpoint = process.env["VECTORPAY_SETUP_URL"]?.trim() || linkEndpoint.replace(/\/link\/?$/, "/setup");
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return notOffered;
+  }
+  if (url.protocol !== "https:" || !ALLOWED_HOSTS.has(url.hostname.toLowerCase()) || !url.pathname.endsWith("/setup")) {
+    return notOffered;
+  }
+  const body = JSON.stringify({
+    account_ref: input.accountRef,
+    wallet_address: input.walletAddress,
+    parent_origin: "https://beekeeper.money",
+  });
+  const { createHmac } = await import("node:crypto");
+  const signature = `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "x-beekeeper-signature": signature,
+        "x-partner-name": "BeeKeeper",
+      },
+      body,
+    });
+    // A missing route answers 404, 405 or (when asked for JSON) 406.
+    if (response.status === 404 || response.status === 405 || response.status === 406) return notOffered;
+    const text = (await response.text()).slice(0, 4000);
+    let json: { setup_url?: unknown; error?: unknown } | null = null;
+    try {
+      json = JSON.parse(text) as { setup_url?: unknown; error?: unknown };
+    } catch {
+      return notOffered;
+    }
+    if (!response.ok) {
+      return failed(
+        json?.error === "wallet_linked_to_another_account"
+          ? "This wallet is already linked to a different VectorPay account."
+          : "VectorPay couldn't start the setup right now. Try again in a minute.",
+      );
+    }
+    const safe = checkSetupUrl(json?.setup_url);
+    if (!safe) return failed("VectorPay's reply didn't check out, so nothing was opened.");
+    return { ok: true, offered: true, url: safe, detail: "Ready." };
+  } catch {
+    return failed("Could not reach VectorPay.");
+  }
+}
+
+/**
+ * Open VectorPay's setup form for this wallet. The wallet proves itself the
+ * same way as for a bank lookup; a wallet that isn't the ID's recorded owner
+ * is refused. Starting never claims the ID and never returns bank details.
+ */
+export const startVectorPaySetup = createServerFn({ method: "POST" })
+  .inputValidator((data) => statusSchema.parse(data))
+  .handler(async ({ data }): Promise<VectorPaySetupStart> => {
+    const proof = await proveWallet(data, "lookup");
+    if (proof.problem !== null) return { ok: false, offered: true, url: null, detail: proof.problem };
+    if (setupLimiter(data.accountRef)) {
+      return { ok: false, offered: true, url: null, detail: "Too many tries right now — wait a few minutes and try again." };
+    }
+    return callSetupEndpoint({ accountRef: data.accountRef, walletAddress: data.address });
+  });
+
+/**
+ * Ask VectorPay whether the setup this wallet started is finished. The ID is
+ * claimed only when VectorPay says the link was made by a setup session this
+ * very wallet signed for; a link made any other way gets "confirm with a
+ * code" and no bank details.
+ */
+export const finishVectorPaySetup = createServerFn({ method: "POST" })
+  .inputValidator((data) => statusSchema.parse(data))
+  .handler(async ({ data }) => {
+    const proof = await proveWallet(data, "setup");
+    if (proof.problem !== null) return refused(proof.problem);
+    const reply = await callLinkEndpoint({ accountRef: data.accountRef });
+    const { setupWallet: _setupWallet, ...shown } = reply;
+    if (proof.decision === "ok") return { ...shown, needsConfirm: false };
+    if (mayClaimAfterSetup(proof.decision, reply, data.address)) {
+      const { claimAccountOwner } = await import("./cashout/account-owner.server");
+      if (!(await claimAccountOwner(data.accountRef, data.address))) return refused(OTHER_WALLET_DETAIL);
+      return { ...shown, needsConfirm: false };
+    }
+    return {
+      ok: reply.ok,
+      linked: reply.linked,
+      firstName: null,
+      bank: null,
+      detail: reply.linked ? CONFIRM_LINK_DETAIL : reply.detail,
+      needsConfirm: reply.ok && reply.linked,
+    };
   });

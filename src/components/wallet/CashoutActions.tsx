@@ -16,7 +16,7 @@
  *
  * NectarPay merchants pay no service fee; everyone else pays 1%.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -81,6 +81,7 @@ import {
   type VectorPayLink,
 } from "@/lib/vectorpay-link";
 import { redeemVectorPayLink, vectorPayLinkStatus } from "@/lib/vectorpay-link.functions";
+import { CashoutSetup, type SetupResult } from "@/components/wallet/CashoutSetup";
 import { appliedAmount, hasAcceptedCashoutTerms, planOneTap, rememberCashoutTerms } from "@/lib/cashout/one-tap";
 import { clearCashoutSession, readCashoutSession, recordCashoutLine, writeCashoutSession } from "@/lib/cashout/session";
 
@@ -317,6 +318,23 @@ export function CashoutActions({
       }
     })();
   }, [open, root]);
+
+  /** The in-wallet setup finished and VectorPay confirmed the bank. */
+  const onSetupLinked = useCallback((result: SetupResult) => {
+    setVectorPayLink({ firstName: result.firstName, bank: result.bank });
+    recordEcosystemLink({
+      id: "vectorpay",
+      app: "VectorPay",
+      detail: result.bank ? `${result.bank.institution ?? "Bank"} ····${result.bank.mask}` : "Cash out to your bank",
+    });
+    setVpError(null);
+    setVpLink(getVectorPayLink());
+  }, []);
+  const onSetupNeedsCode = useCallback((detail: string) => {
+    clearVectorPayLink();
+    setVpLink(null);
+    setVpError(detail);
+  }, []);
 
   async function onLinkVectorPay(raw: string) {
     if (!root) return;
@@ -794,68 +812,49 @@ export function CashoutActions({
             </div>
           )}
 
-          {step === "intro" && !vpLink?.bank && (
-            <div className="space-y-4 text-sm text-muted-foreground">
-              <p>
-                BeeKeeper rounds up every USDC, USDT and TSD you hold — on every chain and your first 20 addresses —
-                and sends it to VectorPay, who pays your linked bank.
-              </p>
-              <div className="rounded-md border border-border/60 bg-muted/40 p-3">
-                <p className="font-medium text-foreground">
-                  {merchantId ? "No service fee · 1–3 business days" : "1% service fee · 1–3 business days"}
-                </p>
-                <p className="mt-1">
-                  {merchantId
-                    ? "NectarPay merchant — you cash out free. Any amount up to $1,000 per order."
-                    : "Any amount up to $1,000 per order. NectarPay merchants pay no fee."}
-                </p>
+          {step === "intro" && !vpLink?.bank && !root && (
+            <p className="text-sm text-muted-foreground">
+              Cash out needs a wallet with recovery words. Key-only wallets can&apos;t cash out yet.
+            </p>
+          )}
+
+          {step === "intro" && !vpLink?.bank && root && (
+            <CashoutSetup
+              root={root}
+              linkedNoBank={!!vpLink}
+              readyUsd={scanning ? null : oneTap.total}
+              feeFree={!!merchantId}
+              forceCode={!!vpError}
+              onLinked={onSetupLinked}
+              onNeedsCode={onSetupNeedsCode}
+            >
+              <div className="flex gap-2">
+                <Input
+                  value={vpCode}
+                  onChange={(e) => setVpCode(e.target.value)}
+                  placeholder="Link code (e.g. CVMR-ZFYE)"
+                  className="text-xs"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <QrScanButton
+                  onScan={(text) => {
+                    setVpCode(text);
+                    void onLinkVectorPay(text);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={vpBusy || !vpCode.trim()}
+                  onClick={() => void onLinkVectorPay(vpCode)}
+                >
+                  {vpBusy ? "Linking…" : "Link"}
+                </Button>
               </div>
-              {vpLink ? (
-                <div className="space-y-3">
-                  <p className="rounded-md border border-border/60 bg-muted/40 p-3 text-foreground">
-                    {vpLink.bank
-                      ? `Pays out to ${vpLink.bank.institution ?? "your bank"} ····${vpLink.bank.mask}`
-                      : "VectorPay linked — no bank on file yet. Add one in your VectorPay account first."}
-                    {vpLink.firstName ? ` · ${vpLink.firstName}` : ""}
-                  </p>
-                  <Button className="w-full" disabled={!vpLink.bank} onClick={() => setStep("holdings")}>Get started</Button>
-                </div>
-              ) : (
-                <div className="space-y-3 rounded-md border border-border/60 p-3">
-                  <p className="font-medium text-foreground">First, link your VectorPay account</p>
-                  <p>
-                    VectorPay handles identity, your bank and the payout. Sign in at vector-pay.com, open
-                    &quot;Connect your wallet&quot;, then paste the code or scan its QR here.
-                  </p>
-                  <div className="flex gap-2">
-                    <Input
-                      value={vpCode}
-                      onChange={(e) => setVpCode(e.target.value)}
-                      placeholder="Link code (e.g. CVMR-ZFYE)"
-                      className="text-xs"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <QrScanButton
-                      onScan={(text) => {
-                        setVpCode(text);
-                        void onLinkVectorPay(text);
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={vpBusy || !vpCode.trim()}
-                      onClick={() => void onLinkVectorPay(vpCode)}
-                    >
-                      {vpBusy ? "Linking…" : "Link"}
-                    </Button>
-                  </div>
-                  {vpChecking && <p className="text-xs">Checking for an existing link…</p>}
-                  {vpError && <p className="text-xs text-destructive">{vpError}</p>}
-                </div>
-              )}
-            </div>
+              {vpChecking && <p className="text-xs">Checking for an existing link…</p>}
+              {vpError && <p className="text-xs text-destructive">{vpError}</p>}
+            </CashoutSetup>
           )}
 
           {step === "holdings" && (

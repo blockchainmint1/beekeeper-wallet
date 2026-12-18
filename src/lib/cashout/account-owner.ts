@@ -7,7 +7,7 @@
  * a leaked ID can't lock the real merchant out. The same seed always derives
  * the same holder address, so the real owner is never locked out.
  */
-export type OwnerAction = "redeem" | "lookup";
+export type OwnerAction = "redeem" | "lookup" | "setup";
 export type OwnerDecision = "claim" | "ok" | "other-wallet" | "unclaimed";
 
 export function ownerDecision(
@@ -15,13 +15,26 @@ export function ownerDecision(
   address: string,
   action: OwnerAction,
 ): OwnerDecision {
-  if (!existing) return action === "redeem" ? "claim" : "unclaimed";
+  if (!existing) return action === "lookup" ? "unclaimed" : "claim";
   return existing === address ? "ok" : "other-wallet";
 }
 
 /** A redeem may claim the ID only once VectorPay has accepted the code. */
 export function mayClaimAfterRedeem(decision: OwnerDecision, reply: { ok: boolean; linked: boolean }): boolean {
   return decision === "claim" && reply.ok && reply.linked;
+}
+
+/**
+ * Finishing the in-wallet setup may claim the ID only when VectorPay itself
+ * says the link was made by a setup session that THIS wallet signed for.
+ * A link made any other way (or by any other wallet) still needs a code.
+ */
+export function mayClaimAfterSetup(
+  decision: OwnerDecision,
+  reply: { ok: boolean; linked: boolean; setupWallet?: string | null },
+  address: string,
+): boolean {
+  return decision === "claim" && reply.ok && reply.linked && !!reply.setupWallet && reply.setupWallet === address;
 }
 
 export const OTHER_WALLET_DETAIL = "This VectorPay customer ID belongs to a different wallet.";

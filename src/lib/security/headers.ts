@@ -25,6 +25,7 @@
  * server only, so it must NOT be added here.
  */
 import { PROD_ALIASES, PROD_ORIGIN } from "@/lib/native/origins";
+import { VECTORPAY_FRAME_ORIGIN } from "@/lib/vectorpay-embed";
 
 const CONNECT_SRC = [
   "'self'",
@@ -51,7 +52,9 @@ const CSP_DIRECTIVES: Record<string, string> = {
   "object-src": "'none'",
   "base-uri": "'none'",
   "form-action": "'self'",
-  "frame-src": "'none'",
+  // One frame only: VectorPay's bank setup inside Cash out. It is a different
+  // origin, so it cannot reach the wallet; nobody may frame BeeKeeper itself.
+  "frame-src": VECTORPAY_FRAME_ORIGIN,
   "frame-ancestors": "'none'",
   "upgrade-insecure-requests": "",
 };

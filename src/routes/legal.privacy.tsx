@@ -38,6 +38,15 @@ function PrivacyPage() {
         unlocked.
       </p>
 
+      <h2>Setting up cash out with VectorPay</h2>
+      <p>
+        When you set up cash out, BeeKeeper shows VectorPay&apos;s own form (<code>vector-pay.com</code>)
+        inside the Cash out window. Your name, email, address and bank sign-in go straight to VectorPay
+        under its terms and privacy policy; BeeKeeper never receives them and the form cannot reach your
+        wallet. BeeKeeper sends VectorPay your wallet&apos;s private customer ID and its public TEXITcoin
+        address, and keeps only your first name, your bank&apos;s name and the last four digits on this
+        device so it can show where a cash-out will be paid.
+      </p>
       <h2>Buying TSD from a person on Seeds</h2>
       <p>
         Top up can list people selling TSD on Seeds (<code>seeds.honest.money</code>). Loading that list
