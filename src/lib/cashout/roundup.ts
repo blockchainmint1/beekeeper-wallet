@@ -14,7 +14,8 @@ import { scanEvmAddresses } from "@/lib/chains/evm-scan";
 import { encodeTransfer, USDC_BY_CHAIN, USDT_BY_CHAIN, type Erc20TokenMeta } from "@/lib/chains/erc20";
 import { effectiveGasPrice } from "@/lib/chains/evm-sweep";
 import { findLiveEvmTx, sendEvmTransaction } from "@/lib/chains/evm-send";
-import { signMessageWithKey } from "@/lib/txc/message-sign";
+import { signMessageWithKey, verifyMessage } from "@/lib/txc/message-sign";
+import { kindFromPath } from "@/lib/txc/omni-send";
 import { DERIVATION_PATHS as TXC_PATHS } from "@/lib/txc/network";
 import { deriveAddress } from "@/lib/txc/wallet";
 import type { CashoutAsset } from "@/lib/vectorpay";
@@ -201,17 +202,26 @@ export async function signEvmProof(
   return { chain: args.chain, asset: args.asset, from: account.address, to: args.to, txids: args.txids, amount: args.amount, message, signature };
 }
 
-/** TSD lives on the Omni holder address m/44'/696969'/0'/0/0; sign with that key. */
+/**
+ * Sign a TSD line with the key of the address the TSD actually leaves from
+ * (`source`). Without a source — a cash-out started before lines were per
+ * address — it is the Omni holder address m/44'/696969'/0'/0/0, as before.
+ */
 export function signTsdProof(
   root: BIP32Interface,
-  args: { reference: string; to: string; txids: string[]; amount: string },
+  args: { reference: string; to: string; txids: string[]; amount: string; source?: { address: string; path: string } },
 ): TransferProof {
-  const holder = deriveAddress(root, "bip44", 0, 0);
-  const node = root.derivePath(`${TXC_PATHS.bip44}/0/0`);
+  const address = args.source?.address ?? deriveAddress(root, "bip44", 0, 0).address;
+  const path = args.source?.path ?? `${TXC_PATHS.bip44}/0/0`;
+  const kind = kindFromPath(path);
+  if (!kind) throw new Error("Couldn't locate the key for the TSD address.");
+  const node = root.derivePath(path);
   if (!node.privateKey) throw new Error("Wallet locked");
-  const message = proofMessage({ reference: args.reference, chain: "txc", asset: "TSD", from: holder.address, to: args.to, txids: args.txids });
-  const signed = signMessageWithKey({ privateKey: node.privateKey, kind: "bip44", address: holder.address, message });
-  return { chain: "txc", asset: "TSD", from: holder.address, to: args.to, txids: args.txids, amount: args.amount, message, signature: signed.signature };
+  const message = proofMessage({ reference: args.reference, chain: "txc", asset: "TSD", from: address, to: args.to, txids: args.txids });
+  const signed = signMessageWithKey({ privateKey: node.privateKey, kind, address, message });
+  // The key at that path must really be this address's key.
+  if (!verifyMessage(address, message, signed.signature)) throw new Error("The TSD address and its key don't match.");
+  return { chain: "txc", asset: "TSD", from: address, to: args.to, txids: args.txids, amount: args.amount, message, signature: signed.signature };
 }
 
 /**

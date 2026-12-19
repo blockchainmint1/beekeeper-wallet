@@ -6,9 +6,13 @@ export type CashoutChain = "txc" | "base" | "eth" | "bsc" | "tron";
 /** Whole-order limits. There is no increment — merchants round up whatever they hold. */
 export const ORDER_MIN_USD = 1;
 export const ORDER_MAX_USD = 1000;
-/** Standard service fee. NectarPay merchants pay nothing. */
-export const ORDER_FEE_BPS = 100;
-export const MERCHANT_FEE_BPS = 0;
+/** Lines (one per sending address) a single order may carry. */
+export const ORDER_MAX_LINES = 50;
+/**
+ * BeeKeeper cash-outs carry no service fee — VectorPay prices every BeeKeeper
+ * cash-out at 0%, NectarPay-linked or not. Network fees are separate.
+ */
+export const CASHOUT_FEE_BPS = 0;
 
 export const CASHOUT_ASSETS = [
   { asset: "TSD", chain: "txc", label: "TSD on TEXITcoin" },
@@ -32,7 +36,7 @@ export const CASHOUT_DISCLOSURES = [
   { id: "terms", text: "I have read and accept the Terms of Service and Privacy Policy." },
 ] as const;
 
-export function quoteCashout(usd: number, feeBps: number = ORDER_FEE_BPS) {
+export function quoteCashout(usd: number, feeBps: number = CASHOUT_FEE_BPS) {
   const safeUsd = Number.isFinite(usd) && usd > 0 ? usd : 0;
   const feeUsd = Math.round(safeUsd * (feeBps / 10_000) * 100) / 100;
   return {

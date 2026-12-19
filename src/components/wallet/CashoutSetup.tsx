@@ -37,7 +37,6 @@ export function CashoutSetup({
   root,
   linkedNoBank,
   readyUsd,
-  feeFree,
   forceCode,
   onLinked,
   onNeedsCode,
@@ -48,7 +47,6 @@ export function CashoutSetup({
   linkedNoBank: boolean;
   /** What the round-up found, or null while it is still looking. */
   readyUsd: number | null;
-  feeFree: boolean;
   /** Show the code box straight away (VectorPay asked for a code). */
   forceCode: boolean;
   onLinked: (result: SetupResult) => void;
@@ -207,7 +205,7 @@ export function CashoutSetup({
           <p className="mt-1 text-4xl font-semibold text-foreground">${readyUsd.toFixed(2)}</p>
         )}
         <p className="mt-1 text-xs">
-          {feeFree ? "No service fee (NectarPay merchant)" : "1% service fee"} · in your bank in 1–3 business days
+          No service fee · in your bank in 1–3 business days
         </p>
       </div>
 

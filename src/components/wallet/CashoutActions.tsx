@@ -14,7 +14,10 @@
  * up to the order maximum), creates the order and sends every line in a row.
  * "Choose what to cash out" opens the step-by-step picker instead.
  *
- * NectarPay merchants pay no service fee; everyone else pays 1%.
+ * There is no service fee on a BeeKeeper cash-out; network fees are separate.
+ *
+ * TSD is one line per address that holds it (src/lib/cashout/tsd-lines.ts):
+ * the amount shown, the proof signer and the send all use that one address.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -38,7 +41,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useExchangeFeaturesAllowed } from "@/lib/native/capabilities";
-import { getTxcTokenBalancesForAddresses, getTxcTokenBalancesPerAddress } from "@/lib/txc/tokens.functions";
+import { getTxcTokenBalancesPerAddress } from "@/lib/txc/tokens.functions";
 import { sendOmniToken } from "@/lib/txc/omni-send";
 import { explorerTxUrl } from "@/lib/txc/mempool";
 import { signBankLookup, signOrderOwner } from "@/lib/cashout/sign-lookup";
@@ -58,8 +61,7 @@ import {
 } from "@/lib/cashout/roundup";
 import {
   CASHOUT_DISCLOSURES,
-  MERCHANT_FEE_BPS,
-  ORDER_FEE_BPS,
+  ORDER_MAX_LINES,
   ORDER_MAX_USD,
   ORDER_MIN_USD,
   quoteCashout,
@@ -82,6 +84,7 @@ import {
 } from "@/lib/vectorpay-link";
 import { redeemVectorPayLink, vectorPayLinkStatus } from "@/lib/vectorpay-link.functions";
 import { CashoutSetup, type SetupResult } from "@/components/wallet/CashoutSetup";
+import { tsdLines, type TsdSource } from "@/lib/cashout/tsd-lines";
 import { appliedAmount, hasAcceptedCashoutTerms, planOneTap, rememberCashoutTerms } from "@/lib/cashout/one-tap";
 import { clearCashoutSession, readCashoutSession, recordCashoutLine, writeCashoutSession } from "@/lib/cashout/session";
 
@@ -103,6 +106,9 @@ interface Holding {
   usd: number;
   /** Omni property id, for TSD. */
   propertyId?: number;
+  /** TSD: the one address this line is held on, signed by and sent from. */
+  from?: string;
+  path?: string;
   evm?: EvmCashRow;
   /** Can't send: no coin for the network fee anywhere. */
   blocked?: string;
@@ -118,14 +124,17 @@ interface SentLine {
   coinAmount: number;
   usd: number;
   propertyId?: number;
+  from?: string;
+  path?: string;
   evm?: Pick<EvmCashRow, "key" | "chain" | "index" | "address" | "asset" | "token" | "amount">;
 }
 type RowStatus = { state: "sending" | "sent" | "failed" | "skipped"; txid?: string; error?: string; line?: SentLine };
 
 function toSentLine(row: Holding): SentLine {
-  const { key, chain, asset, label, sub, coinAmount, usd, propertyId, evm } = row;
+  const { key, chain, asset, label, sub, coinAmount, usd, propertyId, from, path, evm } = row;
   return {
     key, chain, asset, label, sub, coinAmount, usd, propertyId,
+    ...(from && path ? { from, path } : {}),
     evm: evm ? { key: evm.key, chain: evm.chain, index: evm.index, address: evm.address, asset: evm.asset, token: evm.token, amount: evm.amount } : undefined,
   };
 }
@@ -172,9 +181,10 @@ function partialRaw(row: Holding, amounts: Record<string, string>): bigint | und
 }
 
 export function CashoutActions({
-  txcAddresses,
+  txcSources,
 }: {
-  txcAddresses: string[];
+  /** Every TEXITcoin address of this wallet, with the path of its key. */
+  txcSources: TsdSource[];
   evmAddress?: string | null;
 }) {
   const allowed = useExchangeFeaturesAllowed();
@@ -192,7 +202,6 @@ export function CashoutActions({
   const topupUsable = topupReady || topupTester;
   const configFn = useServerFn(getVectorPayConfig);
   const startCashout = useServerFn(startVectorPayCashout);
-  const fetchTsd = useServerFn(getTxcTokenBalancesForAddresses);
   const fetchTsdPerAddr = useServerFn(getTxcTokenBalancesPerAddress);
   const [tsdProgress, setTsdProgress] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -205,11 +214,20 @@ export function CashoutActions({
   });
   const destinations = config.data?.destinations ?? { txc: null, base: null, eth: null, bsc: null, tron: null };
 
-  const addressKey = txcAddresses.slice().sort().join(",");
+  const addressKey = txcSources.map((s) => s.address).sort().join(",");
   const tsd = useQuery({
-    queryKey: ["cashout-tsd", addressKey],
-    enabled: allowed && open && txcAddresses.length > 0,
-    queryFn: () => fetchTsd({ data: { addresses: txcAddresses, propertyIds: [39] } }),
+    queryKey: ["cashout-tsd-per-address", addressKey],
+    enabled: allowed && open && txcSources.length > 0,
+    // Per address, never one sum: each TSD line must match one address's own balance.
+    queryFn: async () => {
+      const addresses = [...new Set(txcSources.map((s) => s.address))];
+      const out: Record<string, string> = {};
+      for (let i = 0; i < addresses.length; i += 200) {
+        const part = await fetchTsdPerAddr({ data: { addresses: addresses.slice(i, i + 200), propertyIds: [39] } });
+        for (const [addr, byId] of Object.entries(part)) out[addr] = byId[39] ?? "0";
+      }
+      return out;
+    },
     staleTime: 15_000,
   });
 
@@ -278,13 +296,12 @@ export function CashoutActions({
     writeCashoutSession(session);
   }, [reference, step, accepted, selected, amounts, status, result]);
 
-  // NectarPay merchants cash out with no service fee.
+  // NectarPay merchant id, passed along with the order for VectorPay's records.
   const [merchantId, setMerchantId] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     setMerchantId(listLinks()[0]?.merchantId ?? null);
   }, [open]);
-  const feeBps = merchantId ? MERCHANT_FEE_BPS : ORDER_FEE_BPS;
 
   // Cash out requires a linked VectorPay account. Check the local record,
   // then confirm with VectorPay (picks up links made on another device).
@@ -370,9 +387,21 @@ export function CashoutActions({
   /** Everything this wallet holds that a cash-out deposit address can accept. */
   const cashable = useMemo<Holding[]>(() => {
     const list: Holding[] = [];
-    const tsdAmount = Number(BigInt(tsd.data?.[39] ?? "0")) / 1e8;
-    if (tsdAmount > 0 && destinations.txc) {
-      list.push({ key: "t:tsd", chain: "txc", label: "TSD on TEXITcoin", sub: "Sent right here, from your TEXITcoin wallet", asset: "TSD", coinAmount: tsdAmount, usd: tsdAmount, propertyId: 39 });
+    if (destinations.txc) {
+      for (const line of tsdLines(txcSources, tsd.data ?? {})) {
+        list.push({
+          key: line.key,
+          chain: "txc",
+          label: "TSD on TEXITcoin",
+          sub: `From ${line.address.slice(0, 6)}…${line.address.slice(-4)}`,
+          asset: "TSD",
+          coinAmount: line.coinAmount,
+          usd: line.coinAmount,
+          propertyId: 39,
+          from: line.address,
+          path: line.path,
+        });
+      }
     }
     for (const row of evm.data ?? []) {
       const chain = EVM_CHAINS[row.chain];
@@ -390,14 +419,14 @@ export function CashoutActions({
       });
     }
     return list.sort((a, b) => b.usd - a.usd);
-  }, [tsd.data, evm.data, destinations.txc]);
+  }, [tsd.data, txcSources, evm.data, destinations.txc]);
 
   const cashableByKey = useMemo(() => new Map(cashable.map((r) => [r.key, r])), [cashable]);
   // Rows with a manually lowered amount ("cash out only part of this balance").
   const cashableEff = useMemo(() => cashable.map((r) => appliedAmount(r, amounts)), [cashable, amounts]);
   // What the one-tap button will send.
   const oneTap = useMemo(() => planOneTap(cashable, ORDER_MAX_USD), [cashable]);
-  const oneTapQuote = quoteCashout(oneTap.total, feeBps);
+  const oneTapQuote = quoteCashout(oneTap.total);
   const availableUsd = cashable
     .filter((r) => !r.blocked && !(r.chain === "eth" && r.usd < 10))
     .reduce((sum, r) => sum + r.usd, 0);
@@ -437,15 +466,17 @@ export function CashoutActions({
     return !Number.isFinite(v) || v <= 0 || v > orig.usd;
   });
 
-  const quote = quoteCashout(chosenTotal, feeBps);
-  const finalQuote = quoteCashout(Math.min(sentTotal, ORDER_MAX_USD), feeBps);
+  const quote = quoteCashout(chosenTotal);
+  const finalQuote = quoteCashout(Math.min(sentTotal, ORDER_MAX_USD));
   const allAccepted = accepted.length === CASHOUT_DISCLOSURES.length;
   const totalError =
     chosenTotal < ORDER_MIN_USD
       ? `Select at least $${ORDER_MIN_USD} to cash out.`
       : chosenTotal > ORDER_MAX_USD
         ? `Orders top out at $${ORDER_MAX_USD}. Uncheck a wallet or two.`
-        : null;
+        : chosen.length > ORDER_MAX_LINES
+          ? `One order can carry ${ORDER_MAX_LINES} lines. Uncheck a few and cash out the rest next.`
+          : null;
   const scanning = tsd.isLoading || evm.isLoading || config.isLoading;
 
   if (!allowed) return null;
@@ -495,6 +526,7 @@ export function CashoutActions({
         propertyId: row.propertyId,
         amountUnits: BigInt(Math.round(row.coinAmount * 1e8)),
         to,
+        ...(row.from ? { from: row.from } : {}),
         fetchPerAddress: (addresses, propertyIds) => fetchTsdPerAddr({ data: { addresses, propertyIds } }),
         onProgress: setTsdProgress,
         tag: `${reference}:${row.key}`,
@@ -540,7 +572,7 @@ export function CashoutActions({
     setError(null);
     try {
       const total = rows.reduce((sum, row) => sum + row.usd, 0);
-      const q = quoteCashout(Math.min(total, ORDER_MAX_USD), feeBps);
+      const q = quoteCashout(Math.min(total, ORDER_MAX_USD));
       const proofs: Array<TransferProof & { usd: number }> = [];
       // Order first: proofs sign the sending wallet before any coins move, so
       // VectorPay matches deposits that arrive later from these addresses.
@@ -550,7 +582,10 @@ export function CashoutActions({
         const amount = String(row.coinAmount);
         const proof = row.evm
           ? await signEvmProof(root, { reference, chain: row.evm.chain, asset: row.asset, index: row.evm.index, to, txids, amount })
-          : signTsdProof(root, { reference, to, txids, amount });
+          : signTsdProof(root, {
+              reference, to, txids, amount,
+              ...(row.from && row.path ? { source: { address: row.from, path: row.path } } : {}),
+            });
         proofs.push({ ...proof, usd: Math.round(row.usd * 100) / 100 });
       }
       const customerId = await cashoutCustomerId(root);
@@ -736,7 +771,7 @@ export function CashoutActions({
                       {" "}in {vpLink.bank.institution ?? "your bank"} ····{vpLink.bank.mask}
                     </p>
                     <p className="mt-1 text-xs">
-                      {feeBps === 0 ? "No service fee (NectarPay merchant)" : `1% service fee ($${oneTapQuote.feeUsd.toFixed(2)})`} · 1–3 business days
+                      No service fee · 1–3 business days
                     </p>
                   </>
                 )}
@@ -751,8 +786,8 @@ export function CashoutActions({
               )}
               {!scanning && availableUsd > oneTap.total + 0.01 && oneTap.total >= ORDER_MIN_USD && (
                 <p className="text-center text-xs">
-                  You have ${fmt(availableUsd, 2)}. Orders top out at ${ORDER_MAX_USD}, so this sends the first $
-                  {ORDER_MAX_USD} — tap again afterwards for the rest.
+                  You have ${fmt(availableUsd, 2)}. One order can carry up to ${ORDER_MAX_USD}, so this sends $
+                  {fmt(oneTap.total, 2)} now — tap again afterwards for the rest.
                 </p>
               )}
 
@@ -823,7 +858,6 @@ export function CashoutActions({
               root={root}
               linkedNoBank={!!vpLink}
               readyUsd={scanning ? null : oneTap.total}
-              feeFree={!!merchantId}
               forceCode={!!vpError}
               onLinked={onSetupLinked}
               onNeedsCode={onSetupNeedsCode}
@@ -958,7 +992,7 @@ export function CashoutActions({
 
               <div className="space-y-2 rounded-md border border-border/60 bg-muted/40 p-3 text-sm">
                 <Row label="Total to cash out" value={`$${fmt(chosenTotal, 2)}`} strong />
-                <Row label={feeBps === 0 ? "Service fee (merchant)" : "Service fee (1%)"} value={`$${quote.feeUsd.toFixed(2)}`} />
+                <Row label="Service fee" value="None" />
                 <Row label="Estimated to your bank" value={`$${quote.settlementUsd.toFixed(2)}`} strong />
               </div>
 
@@ -983,7 +1017,7 @@ export function CashoutActions({
             <div className="space-y-4">
               <div className="space-y-2 rounded-md border border-border/60 bg-muted/40 p-3 text-sm">
                 <Row label="You send" value={`$${fmt(chosenTotal, 2)} from ${chosen.length} ${chosen.length === 1 ? "wallet" : "wallets"}`} />
-                <Row label={feeBps === 0 ? "Service fee (merchant)" : "Service fee (1%)"} value={`$${quote.feeUsd.toFixed(2)}`} />
+                <Row label="Service fee" value="None" />
                 <Row label="Estimated to your bank" value={`$${quote.settlementUsd.toFixed(2)}`} strong />
               </div>
               <div className="space-y-3">
@@ -1116,7 +1150,7 @@ export function CashoutActions({
 
               <div className="space-y-2 rounded-md border border-border/60 bg-muted/40 p-3 text-sm">
                 <Row label="Sent so far" value={`$${fmt(sentTotal, 2)}`} strong />
-                <Row label={feeBps === 0 ? "Service fee (merchant)" : "Service fee (1%)"} value={`$${finalQuote.feeUsd.toFixed(2)}`} />
+                <Row label="Service fee" value="None" />
                 <Row label="Estimated to your bank" value={`$${finalQuote.settlementUsd.toFixed(2)}`} strong />
               </div>
 

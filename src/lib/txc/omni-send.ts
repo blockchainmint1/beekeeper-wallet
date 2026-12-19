@@ -21,7 +21,7 @@ const VBYTES = {
 const OMNI_OP_RETURN_VBYTES = 31;
 const DUST = DUST_SATS;
 
-function kindFromPath(path: string): DerivationKind | null {
+export function kindFromPath(path: string): DerivationKind | null {
   for (const [kind, prefix] of Object.entries(DERIVATION_PATHS)) {
     if (path.startsWith(prefix + "/")) return kind as DerivationKind;
   }
@@ -56,6 +56,8 @@ export async function sendOmniToken(opts: {
   propertyId: number;
   amountUnits: bigint;
   to: string;
+  /** Send from exactly this address (a cash-out line is tied to one address). */
+  from?: string;
   fetchPerAddress: (addresses: string[], propertyIds: number[]) => Promise<PerAddressTokenBalances>;
   onProgress?: (msg: string) => void;
   /** Cash-out reference + line: a retry re-uses a send that already went out. */
@@ -81,10 +83,14 @@ export async function sendOmniToken(opts: {
   const perAddr = await opts.fetchPerAddress(own, [propertyId]);
   const holders = own
     .map((a) => ({ addr: a, bal: BigInt(perAddr[a]?.[String(propertyId)] ?? "0") }))
-    .filter((h) => h.bal >= amountUnits)
+    .filter((h) => h.bal >= amountUnits && (!opts.from || h.addr === opts.from))
     .sort((a, b) => (b.bal > a.bal ? 1 : b.bal < a.bal ? -1 : 0));
   if (holders.length === 0) {
-    throw new Error("No single address holds that much — try a smaller amount.");
+    throw new Error(
+      opts.from
+        ? "That address no longer holds that much TSD — close Cash out and open it again."
+        : "No single address holds that much — try a smaller amount.",
+    );
   }
   const sender = holders[0].addr;
   const sorted = [...filterReserved(account.utxos)].sort((a, b) => b.value - a.value);

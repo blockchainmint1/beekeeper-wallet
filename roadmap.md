@@ -188,3 +188,10 @@ Read-only snapshots: Cannabis Coins `186cbc13`, SEEDS `e045e81d`, Nectar Give Wa
 - [ ] Bridge sandbox webhook delivery: re-test on the published site now that Bridge calls no longer use `redirect: "error"` (unproven as the cause).
 - [ ] Joint test addition: pop-up bank sign-in from inside the frame under BeeKeeper's `Cross-Origin-Opener-Policy: same-origin`.
 - [ ] Auditor re-check of the repair commit before publishing.
+
+## Cash-out: $5 quoted but refused as "less than $1", and the old 1% fee (2026-12-19)
+- [x] TSD is now one line per holding address: screen amount, proof signer and sender agree (was: one summed line always signed by the main address).
+- [x] Service fee removed everywhere (VectorPay prices BeeKeeper cash-outs at 0%); one-tap never plans more lines than an order may carry.
+- [ ] Auditor review of this commit before publishing.
+- [ ] Bobby re-tries the $5 cash-out after publication (cause confirmed in code, not yet on his wallet).
+- [ ] Known, unchanged: the per-address TSD balance read treats an address the node can't answer for as zero.

@@ -108,7 +108,7 @@ account. BeeKeeper **gathers the crypto and proves it is yours**; VectorPay owns
 identity checks, bank linking, pricing and settlement.
 
 **Assets:** TSD on TEXITcoin, USDC and USDT on Ethereum / Base / BNB Chain, USDT on
-TRON. **Order size:** $1 – $1,000. **Fee:** 1% standard, 0% for NectarPay merchants.
+TRON. **Order size:** $1 – $1,000. **Service fee:** none (network fees are separate).
 
 ### The flow
 
@@ -287,7 +287,7 @@ BeeKeeper is one tool among several built for the same mission: honest money.
 | **[TXC — TEXITcoin](https://texitcoin.org/build)**  | The blockchain and Omni layer 2; build docs at texitcoin.org/build                            |
 | **[ZCU — Zero Chill](https://zerochill.com/build)** | Zero Chill's own EVM chain, priced from the wZCU/USDC pool; build docs at zerochill.com/build |
 | **ISK**                                             | Like TXC, with address path `969696` instead of TXC's `696969`                                |
-| **[NectarPay](https://honest.money)**               | Merchant payments — linked merchants pay no cash-out service fee                              |
+| **[NectarPay](https://honest.money)**               | Merchant payments — tells BeeKeeper where each sale was paid                                   |
 | **VectorPay**                                       | Cash-out partner: identity checks, bank linking, pricing, settlement                          |
 | **Bridge**                                          | Stablecoin banking behind Top up: a permanent US account number per customer                  |
 

@@ -4,7 +4,7 @@ import { makeKeyedLimiter, makeOrderMemory } from "@/lib/security/keyed-limit";
 import { makeNonceGuard } from "@/lib/security/seen-nonce";
 import { LOOKUP_MAX_AGE_MS } from "@/lib/cashout/proof";
 import { CONFIRM_LINK_DETAIL, OTHER_WALLET_DETAIL, ownerDecision } from "@/lib/cashout/account-owner";
-import { CASHOUT_DISCLOSURES, MERCHANT_FEE_BPS, ORDER_FEE_BPS, ORDER_MAX_USD, ORDER_MIN_USD, type CashoutAsset, type CashoutChain } from "./vectorpay";
+import { CASHOUT_DISCLOSURES, CASHOUT_FEE_BPS, ORDER_MAX_LINES, ORDER_MAX_USD, ORDER_MIN_USD, type CashoutAsset, type CashoutChain } from "./vectorpay";
 
 const allowedDisclosureIds = new Set(CASHOUT_DISCLOSURES.map((item) => item.id));
 const CASHOUT_CHAINS: CashoutChain[] = ["txc", "base", "eth", "bsc", "tron"];
@@ -42,7 +42,7 @@ const startSchema = z
       })
       .optional(),
     acceptedDisclaimers: z.array(z.string().min(1).max(64)).length(CASHOUT_DISCLOSURES.length),
-    /** NectarPay merchant id, when this wallet is linked — 0% fee tier. */
+    /** NectarPay merchant id, when this wallet is linked — passed along for VectorPay's records only. */
     merchantId: z.string().trim().min(3).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
     /** What the merchant actually sent, wallet by wallet. */
     transfers: z
@@ -60,7 +60,7 @@ const startSchema = z
         }),
       )
       .min(1)
-      .max(50),
+      .max(ORDER_MAX_LINES),
   })
   .superRefine((value, context) => {
     const unique = new Set(value.acceptedDisclaimers);
@@ -109,7 +109,7 @@ export const startVectorPayCashout = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { cashoutDepositAddress, postVectorPayOrder, vectorPayConfigured } = await import("./vectorpay.server");
     const orderId = data.reference;
-    const feeBps = data.merchantId ? MERCHANT_FEE_BPS : ORDER_FEE_BPS;
+    const feeBps = CASHOUT_FEE_BPS;
     const feeUsd = Math.round(data.usd * (feeBps / 10_000) * 100) / 100;
     const refuse = (detail: string, extra: { needsConfirm?: boolean; retryable?: boolean } = {}) => ({
       orderId, feeUsd, feeBps, registered: false, handoffUrl: null, detail, transfers: data.transfers,

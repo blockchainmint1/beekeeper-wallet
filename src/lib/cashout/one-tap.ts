@@ -6,8 +6,10 @@
  *   - skip Ethereum balances under $10 — the fee would eat too much of it
  *   - biggest balances first, up to the per-order maximum; the last one is
  *     sent in part when it would push the order over the maximum
+ *   - never more lines than one order may carry
  */
 import { scopedKey } from "@/lib/profiles";
+import { ORDER_MAX_LINES } from "@/lib/vectorpay";
 
 export interface OneTapCandidate {
   key: string;
@@ -25,7 +27,7 @@ export interface OneTapPlan {
 
 export const SMALL_ETH_USD = 10;
 
-export function planOneTap(rows: OneTapCandidate[], maxUsd: number): OneTapPlan {
+export function planOneTap(rows: OneTapCandidate[], maxUsd: number, maxLines: number = ORDER_MAX_LINES): OneTapPlan {
   const eligible = rows
     .filter((r) => !r.blocked && r.usd > 0 && !(r.chain === "eth" && r.usd < SMALL_ETH_USD))
     .sort((a, b) => b.usd - a.usd);
@@ -33,6 +35,7 @@ export function planOneTap(rows: OneTapCandidate[], maxUsd: number): OneTapPlan 
   const amounts: Record<string, string> = {};
   let total = 0;
   for (const row of eligible) {
+    if (keys.length >= maxLines) break;
     const room = Math.floor((maxUsd - total) * 100) / 100;
     if (room < 0.01) break;
     if (row.usd <= room) {

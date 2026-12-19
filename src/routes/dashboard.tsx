@@ -316,6 +316,13 @@ function WalletHome() {
     ...(account.data?.internal.map((a) => a.address) ?? []),
   ]);
 
+  // Cash out needs each address with the path of its key: a TSD line is
+  // signed by, and sent from, the one address that holds it.
+  const txcSources = useMemo(
+    () => [...(account.data?.external ?? []), ...(account.data?.internal ?? [])].map((a) => ({ address: a.address, path: a.path })),
+    [account.data],
+  );
+
   // Incoming Omni transfers still sitting in the mempool. The node's balance
   // only counts confirmed transfers, so surface these as a "+X pending" line
   // on the token row the moment the tx hits the mempool.
@@ -1062,7 +1069,7 @@ function WalletHome() {
             refreshing={refreshing}
           />
 
-          <CashoutActions txcAddresses={[...ownAddresses]} evmAddress={evmAddress} />
+          <CashoutActions txcSources={txcSources} evmAddress={evmAddress} />
 
 
           {/* Optional merchant linking tile */}
