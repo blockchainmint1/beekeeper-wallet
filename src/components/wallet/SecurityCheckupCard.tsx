@@ -137,7 +137,7 @@ export function SecurityCheckupCard({ compact }: { compact?: boolean }) {
         level: "pass",
         label: "Auto-lock is active",
         detail:
-          "The wallet locks after 5 minutes idle and immediately when you background the app.",
+          "The wallet locks after 5 minutes idle and when you leave the app. While you connect your bank it waits up to 10 minutes so you can fetch a bank code.",
       });
 
       // Screenshot protection (Android system-enforced; iOS best-effort).

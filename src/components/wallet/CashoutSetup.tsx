@@ -12,6 +12,7 @@ import { Banknote, CheckCircle2, ExternalLink, Landmark, Loader2, UserRound } fr
 import { Button } from "@/components/ui/button";
 import { cashoutCustomerId } from "@/lib/cashout/roundup";
 import { signBankLookup } from "@/lib/cashout/sign-lookup";
+import { holdLock } from "@/lib/security/lock-hold";
 import {
   FRAME_MIN_HEIGHT,
   VECTORPAY_ACCOUNT_URL,
@@ -85,6 +86,13 @@ export function CashoutSetup({
       checking.current = false;
     }
   }, [root, onLinked, onNeedsCode]);
+
+  // While the form is open the wallet doesn't lock itself for a short trip
+  // away (a bank's text code, a banking app) — that used to close the form.
+  useEffect(() => {
+    if (phase !== "frame") return;
+    return holdLock();
+  }, [phase]);
 
   // While the form is open: listen for VectorPay's "done" nudge and keep asking.
   useEffect(() => {
@@ -173,6 +181,9 @@ export function CashoutSetup({
         />
         <p className="flex items-center justify-center gap-2 text-xs">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> This window moves on by itself when your bank is connected.
+        </p>
+        <p className="rounded-md bg-primary/5 p-2 text-center text-xs text-foreground">
+          Need a code from your bank? Go get it — this screen keeps your place for 10 minutes.
         </p>
         <div className="flex items-center justify-between gap-3 text-xs">
           <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline">

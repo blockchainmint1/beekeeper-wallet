@@ -29,6 +29,7 @@ import {
   saveSession,
   touchSession,
 } from "./session-cache";
+import { awayLockDue, lockHeld } from "@/lib/security/lock-hold";
 import { clearWalletTraces } from "@/lib/query-persist";
 
 
@@ -207,31 +208,48 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
     const scheduleLock = () => {
       if (autoLockTimer.current) clearTimeout(autoLockTimer.current);
-      autoLockTimer.current = setTimeout(() => lock(), AUTO_LOCK_MS);
+      autoLockTimer.current = setTimeout(() => {
+        // The bank form is open: taps inside it can't be seen from here, so
+        // wait (the hold ends by itself) instead of closing the form.
+        if (lockHeld()) scheduleLock();
+        else lock();
+      }, AUTO_LOCK_MS);
     };
     const onActivity = () => {
       touchSession();
       scheduleLock();
     };
     // Backgrounding the app must LOCK, not extend the session. A short
-    // grace window prevents an accidental home-swipe from wiping state.
-    const BACKGROUND_GRACE_MS = 15_000;
-    let bgTimer: ReturnType<typeof setTimeout> | null = null;
-    const armBackgroundLock = () => {
-      if (bgTimer) clearTimeout(bgTimer);
-      bgTimer = setTimeout(() => lock(), BACKGROUND_GRACE_MS);
-    };
+    // grace window prevents an accidental home-swipe from wiping state; while
+    // the bank form is open the window is longer (src/lib/security/lock-hold.ts)
+    // so fetching a bank's text code doesn't close the form.
+    let hiddenAt: number | null = null;
+    let bgTimer: ReturnType<typeof setInterval> | null = null;
     const cancelBackgroundLock = () => {
+      hiddenAt = null;
       if (bgTimer) {
-        clearTimeout(bgTimer);
+        clearInterval(bgTimer);
         bgTimer = null;
       }
+    };
+    const armBackgroundLock = () => {
+      if (hiddenAt === null) hiddenAt = Date.now();
+      if (bgTimer) return;
+      // Re-checked on a short tick so a hold that ends while off screen
+      // falls back to the ordinary limit straight away.
+      bgTimer = setInterval(() => {
+        if (hiddenAt !== null && awayLockDue(hiddenAt)) lock();
+      }, 5_000);
     };
     const onVisibility = () => {
       if (document.hidden) armBackgroundLock();
       else {
+        // Timers can be frozen off screen, so check the limit on the way back.
+        // (Only during a hold; the ordinary case keeps its existing behaviour.)
+        const overstayed = hiddenAt !== null && lockHeld() && awayLockDue(hiddenAt);
         cancelBackgroundLock();
-        onActivity();
+        if (overstayed) lock();
+        else onActivity();
       }
     };
 

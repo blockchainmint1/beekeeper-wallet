@@ -1,5 +1,10 @@
 # Roadmap
 
+## Bank setup keeps its place (2026-12-19)
+- [x] While VectorPay's bank form is open, the wallet waits up to 10 minutes off screen (30 minutes in total) before locking; 5 new tests, checked in the running app
+- [ ] Auditor review of the relaxed lock, then publish; confirm with Tim on his phone
+- [ ] Not covered: a phone that closes the browser tab while away still starts the bank step again
+
 ## NectarPay sale finder (2026-12-17)
 - [x] BeeKeeper half: signed "where did my sales land?" question, answer proved against the wallet's own keys, every balance check (BTC, LTC, DOGE, TXC, ISK, Ethereum/Base/BNB incl. cash-out round-up) looks at least as far as the furthest paid sale; Settings → Ecosystem link → "Find my NectarPay sales"
 - [x] NectarPay half: `POST /api/public/v1/wallet-link/sales` built in NectarPay `b2fb4e86`, auditor-approved and live; a signed live request returned the expected answer and an exact replay was refused (2026-12-17)
