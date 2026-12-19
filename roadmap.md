@@ -209,3 +209,14 @@ Bobby hit "Not enough TXC to pay the network fee" on a TSD line and asked that t
 - [ ] Not confirmed: which of the two causes Bobby's wallet hit (no TXC anywhere, or a second line that couldn't see the first line's change yet).
 - [ ] Open question for Bobby: a merchant paid only in TSD holds no TXC at all — where should that first bit of TXC come from?
 - [ ] More than 20 TSD addresses needing a fee: the rest go in the next cash-out.
+
+## Bank setup keeps its place: auditor repairs (2026-12-19)
+Auditor did not clear the lock-hold commit (`7d61c5a`, head `a5140d2`). Bobby chose: fix the return check, and ask for the password before money moves.
+- [x] R1: both return paths (browser and native app) check the time away every time, hold or no hold, and lock when it was too long.
+- [x] R2(a): after more than 15 seconds off screen with the bank form open, the first send, cash-out, consolidate or migrate asks for the password once (`src/lib/security/spend-guard.ts`, `SpendPasswordPrompt.tsx`); checked at every network broadcast. Five wrong passwords lock the wallet.
+- [x] Advisory: test that only the bank form takes a hold.
+- [ ] Auditor re-check of this commit before publishing.
+- [ ] After publication: phone test, wallet left off screen longer than 10 minutes with the bank form open comes back locked.
+- [ ] Scheduled, not started: lock normally and show the password box over the bank form without closing it, then remove the hold (auditor's long-term design).
+- [ ] Not built: counting VectorPay frame messages as activity for the idle timer (auditor's optional suggestion).
+- [ ] To raise with VectorPay: resume an existing bank connection in a new session, for a phone that closes the tab.

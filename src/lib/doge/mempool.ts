@@ -6,6 +6,7 @@
  * Backend: Trezor's public Blockbook (rate-limited free tier). This is
  * knowingly temporary — see plan/instructions.
  */
+import { confirmSpend } from "@/lib/security/spend-guard";
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
 import { replyAmount, replyArray, replyBlockbookTransactions, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { DOGE_BLOCKBOOK_API, DOGE_EXPLORER_BASE } from "./network";
@@ -227,6 +228,7 @@ export async function getFeeEstimates(): Promise<FeeEstimates> {
 }
 
 export async function broadcastTx(hex: string): Promise<string> {
+  await confirmSpend();
   // Blockbook accepts the raw hex in the URL (GET /sendtx/{hex}). We use that
   // instead of the POST body form because the request body doesn't survive
   // every proxy / native-bridge hop, which shows up as "Missing tx blob".

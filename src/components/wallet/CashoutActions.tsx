@@ -19,6 +19,7 @@
  * TSD is one line per address that holds it (src/lib/cashout/tsd-lines.ts):
  * the amount shown, the proof signer and the send all use that one address.
  */
+import { spendAllowed } from "@/lib/security/spend-guard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -615,6 +616,7 @@ export function CashoutActions({
   /** Manual "Send" / "Try again" button on one line. */
   async function sendOne(row: Holding) {
     if (running) return;
+    if (!(await spendAllowed())) return;
     setRunning(true);
     setError(null);
     try {
@@ -741,6 +743,7 @@ export function CashoutActions({
   async function placeOrder(final = false) {
     if (!allAccepted || chosen.length === 0) return;
     if (final && sentRows.length === 0) return;
+    if (!(await spendAllowed())) return;
     rememberCashoutTerms(accepted);
     await submitOrder(final, final ? sentRows : chosen, status, accepted);
   }
@@ -753,6 +756,7 @@ export function CashoutActions({
   async function runOneTap() {
     if (!root || running || oneTap.total < ORDER_MIN_USD) return;
     if (!termsOk && !agreeNow) return;
+    if (!(await spendAllowed())) return;
     rememberCashoutTerms(ALL_TERM_IDS);
     setTermsOk(true);
     const rows = cashable.filter((r) => oneTap.keys.includes(r.key)).map((r) => appliedAmount(r, oneTap.amounts));

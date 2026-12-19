@@ -15,6 +15,7 @@
  * the raw tx so it can be re-broadcast until it's mined, and we confirm the
  * node actually has it before reporting success.
  */
+import { confirmSpend } from "@/lib/security/spend-guard";
 import type { Address, Hex, WalletClient } from "viem";
 import { evmClient, type EvmChainId } from "./evm";
 
@@ -163,6 +164,7 @@ export async function sendEvmTransaction(
   /** Optional label; see findLiveEvmTx. */
   tag?: string,
 ): Promise<`0x${string}`> {
+  await confirmSpend();
   const pub = evmClient(chainId);
   const account = walletClient.account;
   if (!account) throw new Error("Wallet locked");

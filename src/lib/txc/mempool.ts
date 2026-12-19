@@ -2,6 +2,7 @@
  * Minimal client for the mempool.texitcoin.org REST API.
  * Assumes the mempool.space-compatible endpoint shape used by the public instance.
  */
+import { confirmSpend } from "@/lib/security/spend-guard";
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
 import { assertEsploraStats, replyArray, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { MEMPOOL_API, MEMPOOL_BASE } from "./network";
@@ -136,6 +137,7 @@ export function getFeeEstimates(): Promise<FeeEstimates> {
 }
 
 export async function broadcastTx(hex: string): Promise<string> {
+  await confirmSpend();
   const res = await fetch(`${MEMPOOL_API}/tx`, {
     method: "POST",
     headers: { "content-type": "text/plain" },

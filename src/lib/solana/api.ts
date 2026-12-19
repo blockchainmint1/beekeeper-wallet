@@ -6,6 +6,7 @@
  * static import breaks the SSR/Worker build.
  */
 import type { Connection } from "@solana/web3.js";
+import { confirmSpend } from "@/lib/security/spend-guard";
 import { solanaRpcEndpoint, type SolanaAccount } from "./network";
 
 export interface SolanaTransfer {
@@ -107,6 +108,7 @@ export async function sendSol(
 ): Promise<string> {
   if (lamports <= 0n) throw new Error("Enter an amount");
   if (lamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Amount is too large");
+  await confirmSpend();
   const { Keypair, PublicKey, SystemProgram, Transaction } = await web3();
   const keypair = Keypair.fromSeed(account.privateSeed);
   const connection = await solanaConnection();

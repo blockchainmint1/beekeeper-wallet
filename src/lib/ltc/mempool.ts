@@ -3,6 +3,7 @@
  * TXC and ISK clients — kept API-compatible so scan.ts and route code reuse
  * the same query patterns.
  */
+import { confirmSpend } from "@/lib/security/spend-guard";
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
 import { assertEsploraStats, replyArray, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { LTC_MEMPOOL_API, LTC_MEMPOOL_BASE } from "./network";
@@ -111,6 +112,7 @@ export async function getFeeEstimates(): Promise<FeeEstimates> {
 }
 
 export async function broadcastTx(hex: string): Promise<string> {
+  await confirmSpend();
   const res = await fetch(`${LTC_MEMPOOL_API}/tx`, {
     method: "POST",
     headers: { "content-type": "text/plain" },

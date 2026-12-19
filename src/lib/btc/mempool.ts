@@ -6,6 +6,7 @@
  * Backend: NowNodes (keyed, no rate limits) with Trezor's public Blockbook as
  * failover — both proxied through /api/utxo/btc.
  */
+import { confirmSpend } from "@/lib/security/spend-guard";
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
 import { replyAmount, replyArray, replyBlockbookTransactions, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { BTC_MEMPOOL_API, BTC_MEMPOOL_BASE } from "./network";
@@ -197,6 +198,7 @@ export async function getFeeEstimates(): Promise<FeeEstimates> {
 }
 
 export async function broadcastTx(hex: string): Promise<string> {
+  await confirmSpend();
   // GET /sendtx/{hex} — the body form doesn't survive every proxy / native
   // bridge hop, which shows up upstream as "Missing tx blob".
   const res = await fetch(`${BTC_MEMPOOL_API}/sendtx/${hex}`, {

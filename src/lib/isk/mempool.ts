@@ -3,6 +3,7 @@
  * Kept API-compatible with src/lib/txc/mempool.ts so the ISK routes can reuse
  * the same query patterns.
  */
+import { confirmSpend } from "@/lib/security/spend-guard";
 import { cleanUpstreamBody } from "@/lib/broadcast-error";
 import { assertEsploraStats, replyArray, replyNumber, replyObject } from "@/lib/utxo/reply";
 import { ISK_MEMPOOL_API, ISK_MEMPOOL_BASE } from "./network";
@@ -95,6 +96,7 @@ export async function getFeeEstimates(): Promise<FeeEstimates> {
 }
 
 export async function broadcastTx(hex: string): Promise<string> {
+  await confirmSpend();
   let explorerErr: string | null = null;
   try {
     const res = await fetch(`${ISK_MEMPOOL_API}/tx`, {

@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { WalletProvider } from "../lib/txc/wallet-context";
 import { SiteFooter } from "../components/SiteFooter";
 import { Toaster } from "../components/ui/sonner";
+import { SpendPasswordPrompt } from "../components/wallet/SpendPasswordPrompt";
 import { ThemeProvider } from "../lib/theme";
 import { installNativeServerFnBridge } from "../lib/native/server-fn-bridge";
 
@@ -488,6 +489,7 @@ function RootComponent() {
             </div>
           </div>
 
+          <SpendPasswordPrompt />
           <Toaster richColors closeButton position="top-center" />
         </WalletProvider>
       </ThemeProvider>

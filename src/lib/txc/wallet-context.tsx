@@ -30,6 +30,7 @@ import {
   touchSession,
 } from "./session-cache";
 import { awayLockDue, lockHeld } from "@/lib/security/lock-hold";
+import { clearSpendGuard, noteAbsence } from "@/lib/security/spend-guard";
 import { clearWalletTraces } from "@/lib/query-persist";
 
 
@@ -154,6 +155,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const lock = useCallback(() => {
     clearSession();
+    clearSpendGuard();
     setUnlocked(null);
     setRoot(null);
     clearSensitiveSeed();
@@ -162,6 +164,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const forget = useCallback(() => {
     deleteWallet();
     clearSession();
+    clearSpendGuard();
     clearWalletTraces();
     setUnlocked(null);
     setRoot(null);
@@ -241,16 +244,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         if (hiddenAt !== null && awayLockDue(hiddenAt)) lock();
       }, 5_000);
     };
+    // Coming back on screen, from either the browser or the native app: timers
+    // can be frozen while away, so the time away is checked here every time,
+    // hold or no hold. Too long away locks; only a short absence counts as activity.
+    // A return that stays unlocked after more than the ordinary 15 seconds (the
+    // bank form was open) owes the password before money moves (spend-guard.ts).
+    const onReturn = () => {
+      const awayMs = hiddenAt === null ? null : Date.now() - hiddenAt;
+      const overstayed = hiddenAt !== null && awayLockDue(hiddenAt);
+      cancelBackgroundLock();
+      if (overstayed) lock();
+      else if (awayMs !== null) noteAbsence(awayMs);
+      if (!overstayed) onActivity();
+    };
     const onVisibility = () => {
       if (document.hidden) armBackgroundLock();
-      else {
-        // Timers can be frozen off screen, so check the limit on the way back.
-        // (Only during a hold; the ordinary case keeps its existing behaviour.)
-        const overstayed = hiddenAt !== null && lockHeld() && awayLockDue(hiddenAt);
-        cancelBackgroundLock();
-        if (overstayed) lock();
-        else onActivity();
-      }
+      else onReturn();
     };
 
     scheduleLock();
@@ -269,8 +278,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         const { App } = await import("@capacitor/app");
         const sub = await App.addListener("appStateChange", ({ isActive }) => {
           if (isActive) {
-            cancelBackgroundLock();
-            onActivity();
+            onReturn();
           } else {
             armBackgroundLock();
           }

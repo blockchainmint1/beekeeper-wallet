@@ -1,6 +1,7 @@
 /**
  * TronGrid REST client, routed through our same-origin /api/tron proxy.
  */
+import { confirmSpend } from "@/lib/security/spend-guard";
 import {
   TRON_API,
   TRC20_FEE_LIMIT_SUN,
@@ -246,6 +247,7 @@ async function buildTrc20Transfer(
 }
 
 async function broadcast(tx: UnsignedTx, signature: string): Promise<string> {
+  await confirmSpend();
   const res = await post<{
     result?: boolean;
     txid?: string;
