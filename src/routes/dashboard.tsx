@@ -1069,7 +1069,11 @@ function WalletHome() {
             refreshing={refreshing}
           />
 
-          <CashoutActions txcSources={txcSources} evmAddress={evmAddress} />
+          <CashoutActions
+            txcSources={txcSources}
+            evmAddress={evmAddress}
+            {...(account.data ? { txcUtxos: account.data.utxos, txcReceiveAddress: account.data.nextReceiveAddress } : {})}
+          />
 
 
           {/* Optional merchant linking tile */}

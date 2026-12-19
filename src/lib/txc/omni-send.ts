@@ -12,14 +12,11 @@ import { scriptKindOf, DERIVATION_PATHS, TXC_NETWORK, type DerivationKind } from
 import { broadcastTx, getFeeEstimates, getOutspend } from "@/lib/txc/mempool";
 import { MEMPOOL_API } from "@/lib/txc/network";
 import { buildSimpleSendPayload, isOmniCompatibleAddress } from "@/lib/txc/tokens";
+import { omniVsize, planOmniGas, vsizeFor, type GasLine } from "@/lib/txc/omni-gas";
 
-const VBYTES = {
-  bip84: { input: 68, output: 31, overhead: 11 },
-  bip49: { input: 91, output: 32, overhead: 11 },
-  bip44: { input: 148, output: 34, overhead: 10 },
-} as const;
-const OMNI_OP_RETURN_VBYTES = 31;
 const DUST = DUST_SATS;
+/** Shown on a line the wallet can't pay the fee for. */
+export const NO_GAS = "This wallet needs a little more TXC for the network fee. Add TXC, then tap Try again.";
 
 export function kindFromPath(path: string): DerivationKind | null {
   for (const [kind, prefix] of Object.entries(DERIVATION_PATHS)) {
@@ -37,17 +34,6 @@ function scriptHexFor(pubkey: Uint8Array, kind: DerivationKind): string | undefi
   return Array.from(out, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function vsizeFor(primary: DerivationKind, inputs: { kind?: DerivationKind }[], nOut: number, omni: boolean) {
-  const base = VBYTES[scriptKindOf(primary)];
-  const ins = inputs.reduce((s, u) => s + VBYTES[scriptKindOf(u.kind ?? primary)].input, 0);
-  return base.overhead + ins + base.output * nOut + (omni ? OMNI_OP_RETURN_VBYTES : 0);
-}
-
-function omniVsize(kind: DerivationKind) {
-  const v = VBYTES[scriptKindOf(kind)];
-  return v.overhead + v.input + v.output + OMNI_OP_RETURN_VBYTES;
-}
-
 export type PerAddressTokenBalances = Record<string, Record<string, string>>;
 
 export async function sendOmniToken(opts: {
@@ -62,6 +48,12 @@ export async function sendOmniToken(opts: {
   onProgress?: (msg: string) => void;
   /** Cash-out reference + line: a retry re-uses a send that already went out. */
   tag?: string;
+  /**
+   * A coin already put on the sending address for this send (`fundOmniGas`).
+   * The send spends exactly this coin, so it never reaches for a coin that
+   * was set aside for another line.
+   */
+  gasInput?: UtxoInput;
 }): Promise<string> {
   const { root, kind, propertyId, amountUnits, onProgress } = opts;
   const to = opts.to.trim();
@@ -110,7 +102,11 @@ export async function sendOmniToken(opts: {
   let inputs: UtxoInput[];
   let feeSats: number;
 
-  if (senderUtxos.length === 0) {
+  if (opts.gasInput) {
+    if (opts.gasInput.value <= DUST) throw new Error(NO_GAS);
+    inputs = [opts.gasInput];
+    feeSats = opts.gasInput.value - DUST;
+  } else if (senderUtxos.length === 0) {
     // Holder has no TXC for the fee: fund it first, then chain the transfer.
     const info = infos.find((a) => a.address === sender);
     if (!info) throw new Error("Couldn't locate the sending address key.");
@@ -125,7 +121,7 @@ export async function sendOmniToken(opts: {
       fundFee = Math.ceil(vsizeFor(kind, picked, 2, false) * feeRate);
       if (acc >= fundSats + fundFee) break;
     }
-    if (acc < fundSats + fundFee) throw new Error("Not enough TXC to pay the network fee.");
+    if (acc < fundSats + fundFee) throw new Error(NO_GAS);
     await assertUnspent(picked);
     if (acc - fundSats - fundFee < DUST) fundFee = acc - fundSats;
     onProgress?.("Funding address…");
@@ -164,7 +160,7 @@ export async function sendOmniToken(opts: {
       feeSats = Math.ceil(vsizeFor(kind, picked, 2, true) * feeRate);
       if (acc >= DUST + feeSats + DUST) break;
     }
-    if (acc < DUST + feeSats) throw new Error("Not enough TXC to pay the network fee.");
+    if (acc < DUST + feeSats) throw new Error(NO_GAS);
     await assertUnspent(picked);
     inputs = picked;
   }
@@ -184,6 +180,69 @@ export async function sendOmniToken(opts: {
   const txid = await broadcastTx(built.hex);
   reserveOutpoints(inputs.map((u) => ({ txid: u.txid, vout: u.vout })));
   return txid;
+}
+
+/**
+ * Put the network fee on every TSD address that needs one — a single
+ * transaction, from whatever TXC the wallet holds — and hand back the coin
+ * each address's send should spend. Nothing leaves the wallet: every output
+ * is one of its own addresses. Addresses the wallet can't afford are simply
+ * left out (their send reports the shortfall).
+ */
+export async function fundOmniGas(opts: {
+  root: BIP32Interface;
+  kind: DerivationKind;
+  /** TSD-holding addresses about to send, most important first. */
+  addresses: string[];
+  onProgress?: (msg: string) => void;
+}): Promise<Record<string, UtxoInput>> {
+  const { root, kind } = opts;
+  opts.onProgress?.("Preparing network fees…");
+  const [account, fees] = await Promise.all([scanAccount(root, kind), getFeeEstimates().catch(() => null)]);
+  const feeRate = Math.max(fees?.halfHourFee ?? 10, fees?.minimumFee ?? 10, 10);
+  const infos = new Map(
+    [...account.external, ...account.internal].map((d) => [d.address, { ...d, kind: kindFromPath(d.path) }] as const),
+  );
+  const lines: GasLine[] = [];
+  for (const address of opts.addresses) {
+    const k = infos.get(address)?.kind;
+    if (k) lines.push({ address, kind: k });
+  }
+  const plan = planOmniGas({ lines, utxos: filterReserved(account.utxos), feeRate, primary: kind });
+  if (plan.fund.length === 0) return {};
+  const spent = await Promise.all(plan.inputs.map((u) => getOutspend(u.txid, u.vout).then((r) => r.spent).catch(() => false)));
+  if (spent.some(Boolean)) {
+    reserveOutpoints(plan.inputs.filter((_, i) => spent[i]));
+    throw new Error("Some coins were just used elsewhere — tap Try again.");
+  }
+  const tx = buildAndSignTx({
+    root,
+    kind,
+    inputs: plan.inputs,
+    outputs: plan.fund.map((f) => ({ address: f.address, valueSats: f.sats })),
+    changeAddress: account.nextChangeAddress,
+    changeIndex: account.nextChangeIndex,
+    feeSats: plan.feeSats,
+  });
+  const txid = await broadcastTx(tx.hex);
+  reserveOutpoints(plan.inputs.map((u) => ({ txid: u.txid, vout: u.vout })));
+  const out: Record<string, UtxoInput> = {};
+  plan.fund.forEach((f, vout) => {
+    const info = infos.get(f.address);
+    if (!info?.kind) return;
+    const witnessScriptHex = scriptHexFor(info.pubkey, info.kind);
+    out[f.address] = {
+      txid,
+      vout,
+      value: f.sats,
+      change: info.change,
+      index: info.index,
+      kind: info.kind,
+      ...(witnessScriptHex ? { witnessScriptHex } : {}),
+      ...(scriptKindOf(info.kind) === "bip44" ? { nonWitnessUtxoHex: tx.hex } : {}),
+    };
+  });
+  return out;
 }
 
 /* ------------------------------------------------------------------ */

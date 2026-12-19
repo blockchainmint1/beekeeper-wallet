@@ -42,8 +42,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useExchangeFeaturesAllowed } from "@/lib/native/capabilities";
 import { getTxcTokenBalancesPerAddress } from "@/lib/txc/tokens.functions";
-import { sendOmniToken } from "@/lib/txc/omni-send";
-import { explorerTxUrl } from "@/lib/txc/mempool";
+import { fundOmniGas, kindFromPath, sendOmniToken } from "@/lib/txc/omni-send";
+import { planOmniGas, type GasLine, type GasUtxo } from "@/lib/txc/omni-gas";
+import type { UtxoInput } from "@/lib/txc/wallet";
+import { formatTxc } from "@/lib/txc/units";
+import { explorerTxUrl, getFeeEstimates } from "@/lib/txc/mempool";
 import { signBankLookup, signOrderOwner } from "@/lib/cashout/sign-lookup";
 import { EVM_CHAINS } from "@/lib/chains/evm";
 import { useWallet } from "@/lib/txc/wallet-context";
@@ -182,9 +185,15 @@ function partialRaw(row: Holding, amounts: Record<string, string>): bigint | und
 
 export function CashoutActions({
   txcSources,
+  txcUtxos,
+  txcReceiveAddress,
 }: {
   /** Every TEXITcoin address of this wallet, with the path of its key. */
   txcSources: TsdSource[];
+  /** The wallet's spendable TXC coins — what network fees can be paid from. Undefined while loading. */
+  txcUtxos?: GasUtxo[];
+  /** Where to add TXC when the wallet can't cover its network fees. */
+  txcReceiveAddress?: string;
   evmAddress?: string | null;
 }) {
   const allowed = useExchangeFeaturesAllowed();
@@ -230,6 +239,19 @@ export function CashoutActions({
     },
     staleTime: 15_000,
   });
+
+  // TSD can only leave an address that holds a little TXC for the network fee.
+  const txcFees = useQuery({
+    queryKey: ["cashout-txc-fee-rate"],
+    enabled: allowed && open,
+    queryFn: () => getFeeEstimates().catch(() => null),
+    staleTime: 60_000,
+  });
+  const txcFeeRate = Math.max(txcFees.data?.halfHourFee ?? 10, txcFees.data?.minimumFee ?? 10, 10);
+  /** Coins set aside for a line by the funding step, and addresses it was already tried for. */
+  const gasCoins = useRef<Record<string, UtxoInput>>({});
+  const gasTried = useRef<Set<string>>(new Set());
+  const [copiedGasAddress, setCopiedGasAddress] = useState(false);
 
   const evmChains = ROUNDUP_CHAINS.filter((c) => destinations[c]);
   const evm = useQuery({
@@ -385,11 +407,28 @@ export function CashoutActions({
   }
 
   /** Everything this wallet holds that a cash-out deposit address can accept. */
+  const tsdGas = useMemo(() => {
+    if (!destinations.txc || !unlocked || !txcUtxos) return null;
+    const lines: GasLine[] = [];
+    for (const line of tsdLines(txcSources, tsd.data ?? {})) {
+      const kind = kindFromPath(line.path);
+      if (kind) lines.push({ address: line.address, kind });
+    }
+    if (lines.length === 0) return null;
+    return planOmniGas({ lines, utxos: txcUtxos, feeRate: txcFeeRate, primary: unlocked.kind });
+  }, [destinations.txc, unlocked, txcUtxos, txcSources, tsd.data, txcFeeRate]);
+  /** What to ask the merchant to add: the shortfall with room to spare, rounded up to 0.001 TXC. */
+  const gasAskSats = tsdGas && tsdGas.shortSats > 0 ? Math.ceil((tsdGas.shortSats * 1.5) / 100_000) * 100_000 : 0;
+
   const cashable = useMemo<Holding[]>(() => {
     const list: Holding[] = [];
     if (destinations.txc) {
+      const noGas = new Set(tsdGas?.uncovered ?? []);
       for (const line of tsdLines(txcSources, tsd.data ?? {})) {
         list.push({
+          ...(noGas.has(line.address)
+            ? { blocked: tsdGas && tsdGas.shortSats > 0 ? "Needs a little TXC for the network fee" : "Goes in your next cash-out" }
+            : {}),
           key: line.key,
           chain: "txc",
           label: "TSD on TEXITcoin",
@@ -419,7 +458,7 @@ export function CashoutActions({
       });
     }
     return list.sort((a, b) => b.usd - a.usd);
-  }, [tsd.data, txcSources, evm.data, destinations.txc]);
+  }, [tsd.data, txcSources, evm.data, destinations.txc, tsdGas]);
 
   const cashableByKey = useMemo(() => new Map(cashable.map((r) => [r.key, r])), [cashable]);
   // Rows with a manually lowered amount ("cash out only part of this balance").
@@ -491,6 +530,8 @@ export function CashoutActions({
     setResult(null);
     setReference(newReference());
     clearCashoutSession();
+    gasCoins.current = {};
+    gasTried.current = new Set();
   }
 
   /** Send one EVM balance to its deposit address (tops up gas first if needed). */
@@ -513,14 +554,41 @@ export function CashoutActions({
     return next;
   }
 
+  /**
+   * Before the first TSD line leaves: one transaction puts the network fee on
+   * every TSD address still to send that has no TXC of its own, from wherever
+   * the wallet holds TXC. Each send then spends its own coin straight away —
+   * no waiting for a block, no extra taps. Tried once per address; if it
+   * can't be done the send falls back to finding a fee by itself.
+   */
+  async function prepareTsdGas(row: Holding, pendingTsd: Holding[]): Promise<UtxoInput | undefined> {
+    if (!root || !unlocked || !row.from) return undefined;
+    if (!gasCoins.current[row.from] && !gasTried.current.has(row.from)) {
+      const addresses = [row, ...pendingTsd]
+        .map((r) => r.from)
+        .filter((a): a is string => !!a && !gasTried.current.has(a));
+      const wanted = [...new Set(addresses)];
+      wanted.forEach((a) => gasTried.current.add(a));
+      try {
+        const coins = await fundOmniGas({ root, kind: unlocked.kind, addresses: wanted, onProgress: setTsdProgress });
+        Object.assign(gasCoins.current, coins);
+      } catch {
+        /* the send below reports what is missing */
+      }
+    }
+    return gasCoins.current[row.from];
+  }
+
   /** Send TSD right here — same Omni logic as the Send screen, no page change. */
-  async function sendTsd(row: Holding): Promise<RowStatus> {
+  async function sendTsd(row: Holding, pendingTsd: Holding[] = [row]): Promise<RowStatus> {
     const to = destinations.txc;
     if (!root || !unlocked || !row.propertyId || !to) return { state: "failed", error: "Wallet locked or no TSD cash-out address" };
     setStatus((s) => ({ ...s, [row.key]: { state: "sending" } }));
     let next: RowStatus;
+    const gasInput = await prepareTsdGas(row, pendingTsd);
     try {
       const txid = await sendOmniToken({
+        ...(gasInput ? { gasInput } : {}),
         root,
         kind: unlocked.kind,
         propertyId: row.propertyId,
@@ -533,6 +601,8 @@ export function CashoutActions({
       });
       next = { state: "sent", txid, line: toSentLine(row) };
     } catch (cause) {
+      // A retry must not lean on a coin that may already be gone.
+      if (row.from) delete gasCoins.current[row.from];
       next = { state: "failed", error: cause instanceof Error ? cause.message.split("\n")[0] : "Send failed" };
     } finally {
       setTsdProgress(null);
@@ -549,7 +619,7 @@ export function CashoutActions({
     setError(null);
     try {
       if (row.evm) await sendEvmRow(row, evmPending, amounts);
-      else await sendTsd(row);
+      else await sendTsd(row, chosen.filter((r) => !r.evm && status[r.key]?.state !== "sent" && status[r.key]?.state !== "skipped"));
     } finally {
       setRunning(false);
     }
@@ -698,7 +768,9 @@ export function CashoutActions({
       const st: Record<string, RowStatus> = {};
       for (const row of rows) {
         const pending = rows.filter((r) => r.evm && !st[r.key]);
-        st[row.key] = row.evm ? await sendEvmRow(row, pending, oneTap.amounts) : await sendTsd(row);
+        st[row.key] = row.evm
+          ? await sendEvmRow(row, pending, oneTap.amounts)
+          : await sendTsd(row, rows.filter((r) => !r.evm && !st[r.key]));
       }
       if (rows.every((r) => st[r.key]?.state === "sent")) {
         await submitOrder(true, rows, st, ALL_TERM_IDS);
@@ -789,6 +861,34 @@ export function CashoutActions({
                   You have ${fmt(availableUsd, 2)}. One order can carry up to ${ORDER_MAX_USD}, so this sends $
                   {fmt(oneTap.total, 2)} now — tap again afterwards for the rest.
                 </p>
+              )}
+
+              {!scanning && gasAskSats > 0 && (
+                <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-xs leading-relaxed">
+                  <p className="font-semibold text-foreground">
+                    {oneTap.total >= ORDER_MIN_USD ? "Some of your TSD is waiting on a network fee" : "Your TSD needs a network fee"}
+                  </p>
+                  <p>
+                    Moving TSD costs a tiny amount of TXC, and this wallet doesn't hold enough. Add about{" "}
+                    <span className="font-semibold text-foreground">{formatTxc(gasAskSats)}</span> to this wallet — BeeKeeper puts it
+                    on the right addresses for you when you cash out.
+                  </p>
+                  {txcReceiveAddress && (
+                    <div className="flex items-center gap-2">
+                      <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 text-[11px] text-foreground">{txcReceiveAddress}</code>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(txcReceiveAddress).then(() => setCopiedGasAddress(true));
+                        }}
+                      >
+                        {copiedGasAddress ? "Copied" : "Copy address"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               )}
 
               {!termsOk && (

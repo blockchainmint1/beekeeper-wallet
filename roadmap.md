@@ -195,3 +195,12 @@ Read-only snapshots: Cannabis Coins `186cbc13`, SEEDS `e045e81d`, Nectar Give Wa
 - [ ] Auditor review of this commit before publishing.
 - [ ] Bobby re-tries the $5 cash-out after publication (cause confirmed in code, not yet on his wallet).
 - [ ] Known, unchanged: the per-address TSD balance read treats an address the node can't answer for as zero.
+
+## Cash-out: TSD on an address with no TXC for the network fee (2026-12-19)
+Bobby hit "Not enough TXC to pay the network fee" on a TSD line and asked that the fee be sorted out inside the same tap.
+- [x] One funding transaction puts the fee on every TSD address that needs it, from any TXC the wallet holds; each send then spends its own coin straight away (`src/lib/txc/omni-gas.ts`, `fundOmniGas` in `omni-send.ts`). No extra tap, no waiting for a block.
+- [x] Wallet short on TXC: lines it can't cover are held back before the tap, and Cash out shows how much TXC to add and where.
+- [ ] Auditor review of this commit before publishing.
+- [ ] Not confirmed: which of the two causes Bobby's wallet hit (no TXC anywhere, or a second line that couldn't see the first line's change yet).
+- [ ] Open question for Bobby: a merchant paid only in TSD holds no TXC at all — where should that first bit of TXC come from?
+- [ ] More than 20 TSD addresses needing a fee: the rest go in the next cash-out.
