@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { NORMAL_AWAY_MS } from "./lock-hold";
 import {
   SpendLockedError,
@@ -10,6 +11,14 @@ import {
   spendAllowed,
   spendNeedsPassword,
 } from "./spend-guard";
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sources(path);
+    return /\.(ts|tsx)$/.test(name) && !name.includes(".test.") ? [path] : [];
+  });
+}
 
 let remove: (() => void) | null = null;
 afterEach(() => {
@@ -86,6 +95,11 @@ describe("password before money moves after time away (review 2026-12-19 R2a)", 
     for (const [path, shape] of Object.entries(guarded)) {
       expect(readFileSync(path, "utf8"), path).toMatch(shape);
     }
+    expect(readFileSync("src/routes/pay.$invoiceId.tsx", "utf8")).toMatch(/await confirmSpend\(\);\s*let hash/);
+    expect(readFileSync("src/lib/chains/evm-send.ts", "utf8")).toMatch(/await confirmSpend\(\);[^\n]*\n\s*try \{\s*await pub\.sendRawTransaction/);
+    // nothing else in the app sends through a wallet client directly
+    const direct = sources("src").filter((path) => /\.sendTransaction\(|writeContract\(/.test(readFileSync(path, "utf8")));
+    expect(direct).toEqual(["src/routes/pay.$invoiceId.tsx"]);
     const cashout = readFileSync("src/components/wallet/CashoutActions.tsx", "utf8");
     expect(cashout.match(/await spendAllowed\(\)/g)?.length).toBe(3);
   });

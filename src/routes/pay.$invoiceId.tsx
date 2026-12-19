@@ -21,6 +21,7 @@
  */
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { confirmSpend } from "@/lib/security/spend-guard";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, ShieldCheck, ExternalLink, AlertCircle } from "lucide-react";
 import { createWalletClient, http, parseEther, formatEther, type Address } from "viem";
@@ -204,6 +205,8 @@ function PayRoute() {
       });
       const to = locked.address as Address;
 
+      // Paying an invoice sends straight from here, so it checks like every other send.
+      await confirmSpend();
       let hash: `0x${string}`;
       if (wantsErc20) {
         const token = USDC_BY_CHAIN[chainId as StableEvmChainId];

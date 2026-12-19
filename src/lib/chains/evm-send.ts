@@ -294,6 +294,7 @@ export async function findLiveEvmTx(chainId: EvmChainId, from: string, tag: stri
     );
     if (mined === null) throw new Error("Couldn't check the network for an earlier attempt — try again in a moment.");
     if (mined > entry.nonce) continue; // its nonce slot went to another tx: it can never confirm
+    await confirmSpend(); // pushing a saved transfer again is still a send
     try {
       await pub.sendRawTransaction({ serializedTransaction: entry.raw });
       return h;

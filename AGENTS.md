@@ -41,5 +41,5 @@
 - Server `fetch` uses `redirect: "manual"` (3xx = refusal), never `"error"` — the published runtime rejects it; a test scans `src`.
 - A setup form is never opened for a customer ID that VectorPay already has linked but that has no owner here (`setupStartDecision`) — such an ID goes to the link code, or resumes only when VectorPay reports this same wallet made the link.
 - First-time cash-out setup shows VectorPay's own form in a frame (`src/lib/vectorpay-embed.ts`, `CashoutSetup.tsx`): the only frame origin is `https://vector-pay.com` at `/embed/setup`, Plaid's script never loads on BeeKeeper's origin, frame messages are only a nudge to re-ask VectorPay's server, and `finishVectorPaySetup` claims a customer ID only when VectorPay reports `setup_wallet` equal to the signing wallet.
-- A TSD cash-out line is one address (`cashout/tsd-lines.ts`): balance, proof signer and sender match. Fee = `CASHOUT_FEE_BPS`, VectorPay's.
-- Auto-lock waits only via `security/lock-hold.ts` (bank form open); every return on screen checks time away, and a held absence owes the password before any broadcast (`security/spend-guard.ts`, `confirmSpend`) — an unattended open wallet must not move money.
+- A TSD cash-out line is one address (`cashout/tsd-lines.ts`): balance, proof signer and sender match. Fee: `CASHOUT_FEE_BPS`.
+- Lock waits only via `security/lock-hold.ts`; a held absence owes the password before sends (`spend-guard.ts`).
