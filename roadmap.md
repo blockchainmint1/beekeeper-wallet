@@ -214,6 +214,8 @@ Bobby hit "Not enough TXC to pay the network fee" on a TSD line and asked that t
 Auditor did not clear the lock-hold commit (`7d61c5a`, head `a5140d2`). Bobby chose: fix the return check, and ask for the password before money moves.
 - [x] R1: both return paths (browser and native app) check the time away every time, hold or no hold, and lock when it was too long.
 - [x] R2(a): after more than 15 seconds off screen with the bank form open, the first send, cash-out, consolidate or migrate asks for the password once (`src/lib/security/spend-guard.ts`, `SpendPasswordPrompt.tsx`); checked at every network broadcast. Five wrong passwords lock the wallet. Sweep of every sender: paying an invoice and the re-push of a saved EVM transfer were outside the check and are now inside it.
+- [x] Re-check of `de52519` (Bobby chose all four): R3 — 5 idle minutes on screen with the bank form open owes the password (`requireSpendPassword`); wrong-password count is per unlocked session; the background TXC top-up waits instead of asking; delete/forget wallet ask first; stale reload comment corrected.
+- [ ] Not built, carried to the overlay design: message signing and reading balances stay available during a hold (auditor A4).
 - [x] Advisory: test that only the bank form takes a hold.
 - [ ] Auditor re-check of this commit before publishing.
 - [ ] After publication: phone test, wallet left off screen longer than 10 minutes with the bank form open comes back locked.

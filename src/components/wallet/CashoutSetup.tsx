@@ -183,7 +183,7 @@ export function CashoutSetup({
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> This window moves on by itself when your bank is connected.
         </p>
         <p className="rounded-md bg-primary/5 p-2 text-center text-xs text-foreground">
-          Need a code from your bank? Go get it — this screen keeps your place for 10 minutes. If you're away, we'll ask for your password before sending money.
+          Need a code from your bank? Go get it — this screen keeps your place for 10 minutes. If you step away, we'll ask for your password before sending money.
         </p>
         <div className="flex items-center justify-between gap-3 text-xs">
           <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline">

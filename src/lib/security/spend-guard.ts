@@ -2,8 +2,9 @@
  * Password before money moves, after the wallet sat off screen unattended.
  *
  * While the bank form is open the wallet may stay off screen for longer than
- * the ordinary 15 seconds (src/lib/security/lock-hold.ts). Someone else could
- * pick the device up in that time, so after such an absence the wallet asks
+ * the ordinary 15 seconds, or sit idle on screen past the ordinary 5 minutes
+ * (src/lib/security/lock-hold.ts). Someone else could pick the device up in
+ * that time, so after such an absence or idle stretch the wallet asks
  * for the password once before it sends anything. The bank form itself keeps
  * working. Locking the wallet ends the requirement (unlocking is the password).
  *
@@ -28,6 +29,14 @@ let asking: Promise<boolean> | null = null;
 /** The wallet came back unlocked after `awayMs` off screen. */
 export function noteAbsence(awayMs: number): void {
   if (awayMs >= NORMAL_AWAY_MS) needed = true;
+}
+
+/**
+ * The wallet sat idle on screen past the ordinary auto-lock time and stayed
+ * open only because the bank form holds the lock: the next send owes the password.
+ */
+export function requireSpendPassword(): void {
+  needed = true;
 }
 
 export function spendNeedsPassword(): boolean {

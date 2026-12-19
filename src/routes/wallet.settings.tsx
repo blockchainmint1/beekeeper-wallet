@@ -58,6 +58,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { disableBiometric } from "@/lib/native/biometric";
+import { spendAllowed } from "@/lib/security/spend-guard";
 
 export const Route = createFileRoute("/wallet/settings")({
   head: () => ({ meta: [{ title: "Settings — BeeKeeper Wallet" }] }),
@@ -273,6 +274,7 @@ function SettingsPage() {
                   <AlertDialogAction
                     disabled={confirmText !== "DELETE"}
                     onClick={async () => {
+                      if (!(await spendAllowed())) return;
                       await disableBiometric();
                       forget();
                       navigate({ to: "/" });

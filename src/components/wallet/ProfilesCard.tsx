@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useWallet } from "@/lib/txc/wallet-context";
 import { deleteProfileWallet, renameStoredWallet } from "@/lib/txc/storage";
+import { spendAllowed } from "@/lib/security/spend-guard";
 
 export function ProfilesCard({ compact }: { compact?: boolean }) {
   const { profiles, activeProfileId, switchProfile, refreshProfiles, rename, unlocked } =
@@ -87,8 +88,9 @@ export function ProfilesCard({ compact }: { compact?: boolean }) {
     toast.success("Wallet renamed");
   }
 
-  function remove(id: string) {
+  async function remove(id: string) {
     setPendingRemove(null);
+    if (!(await spendAllowed())) return;
     deleteProfileWallet(id);
     refreshProfiles();
     toast.success("Wallet removed from this device");
@@ -257,7 +259,7 @@ export function ProfilesCard({ compact }: { compact?: boolean }) {
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 className={buttonVariants({ variant: "destructive" })}
-                onClick={() => pendingRemove && remove(pendingRemove)}
+                onClick={() => pendingRemove && void remove(pendingRemove)}
               >
                 Remove
               </AlertDialogAction>

@@ -1,8 +1,8 @@
 /**
  * React context holding the currently-unlocked TEXITcoin wallet.
  * The BIP32 root is rebuilt from the mnemonic on unlock. The unlocked
- * payload is cached in sessionStorage with a 5-minute inactivity timeout
- * so a page reload doesn't immediately re-prompt for the password.
+ * payload is kept in memory only (session-cache.ts), with a 5-minute
+ * inactivity timeout: a page reload always lands on the unlock screen.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -30,7 +30,7 @@ import {
   touchSession,
 } from "./session-cache";
 import { awayLockDue, lockHeld } from "@/lib/security/lock-hold";
-import { clearSpendGuard, noteAbsence } from "@/lib/security/spend-guard";
+import { clearSpendGuard, noteAbsence, requireSpendPassword } from "@/lib/security/spend-guard";
 import { clearWalletTraces } from "@/lib/query-persist";
 
 
@@ -194,7 +194,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Rehydrate from sessionStorage on mount (page reload within 5 min).
+  // Restore from the in-memory session on mount. Nothing is written to storage,
+  // so a page reload finds nothing here and stays locked. Keep it that way.
   useEffect(() => {
     let cancelled = false;
     void loadSession().then((cached) => {
@@ -213,9 +214,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (autoLockTimer.current) clearTimeout(autoLockTimer.current);
       autoLockTimer.current = setTimeout(() => {
         // The bank form is open: taps inside it can't be seen from here, so
-        // wait (the hold ends by itself) instead of closing the form.
-        if (lockHeld()) scheduleLock();
-        else lock();
+        // wait (the hold ends by itself) instead of closing the form. The idle
+        // time that would have locked the wallet owes the password before sends.
+        if (lockHeld()) {
+          requireSpendPassword();
+          scheduleLock();
+        } else lock();
       }, AUTO_LOCK_MS);
     };
     const onActivity = () => {

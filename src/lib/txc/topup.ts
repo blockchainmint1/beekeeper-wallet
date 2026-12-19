@@ -18,6 +18,7 @@ import type { BIP32Interface } from "bip32";
 import type { AccountSnapshot } from "./scan";
 import { buildAndSignTx, DUST_SATS } from "./wallet";
 import { broadcastTx, getFeeEstimates } from "./mempool";
+import { spendNeedsPassword } from "@/lib/security/spend-guard";
 import { scriptKindOf, DERIVATION_PATHS, type DerivationKind } from "./network";
 import { filterReserved, reserveOutpoints } from "./spent-outpoints";
 import { getTxcTokenBalancesPerAddress } from "./tokens.functions";
@@ -98,6 +99,9 @@ export interface TopUpParams {
 export async function topUpTokenHolders(params: TopUpParams): Promise<string | null> {
   const { root, walletKind, snapshot, holders, feeRate, changeAddress, changeIndex } = params;
   if (holders.length === 0) return null;
+  // This runs by itself, without a tap. When a password is owed it waits for
+  // the next run instead of opening the password box, and marks nothing as tried.
+  if (spendNeedsPassword()) return null;
 
   const infos = [...snapshot.external, ...snapshot.internal]
     .map((d) => ({ ...d, kind: kindFromPath(d.path) }))

@@ -12,7 +12,7 @@ const MAX_TRIES = 5;
 
 /**
  * The password box shown before money moves when the wallet has been off
- * screen with the bank form open (src/lib/security/spend-guard.ts).
+ * screen, or idle, with the bank form open (src/lib/security/spend-guard.ts).
  */
 export function SpendPasswordPrompt() {
   const { unlocked, lock } = useWallet();
@@ -34,12 +34,14 @@ export function SpendPasswordPrompt() {
 
   useEffect(() => {
     if (!unlocked) return;
+    // Counted per unlocked session, not per box: cancelling and asking again
+    // must not hand out five fresh tries.
+    tries.current = 0;
     const remove = setSpendPrompter(
       () =>
         new Promise<boolean>((resolve) => {
           answer.current?.(false);
           answer.current = resolve;
-          tries.current = 0;
           setOpen(true);
         }),
     );
@@ -77,7 +79,7 @@ export function SpendPasswordPrompt() {
             <Lock className="h-4 w-4" /> Enter your password
           </DialogTitle>
           <DialogDescription>
-            This wallet was off screen for a while. To keep your money safe, enter your password once before sending.
+            This wallet was left alone for a while. To keep your money safe, enter your password once to continue.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-3">

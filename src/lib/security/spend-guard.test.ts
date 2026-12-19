@@ -7,6 +7,7 @@ import {
   clearSpendGuard,
   confirmSpend,
   noteAbsence,
+  requireSpendPassword,
   setSpendPrompter,
   spendAllowed,
   spendNeedsPassword,
@@ -102,6 +103,43 @@ describe("password before money moves after time away (review 2026-12-19 R2a)", 
     expect(direct).toEqual(["src/routes/pay.$invoiceId.tsx"]);
     const cashout = readFileSync("src/components/wallet/CashoutActions.tsx", "utf8");
     expect(cashout.match(/await spendAllowed\(\)/g)?.length).toBe(3);
+  });
+
+  it("idle on screen while the bank form holds the lock owes the password, each time (re-check R3)", async () => {
+    requireSpendPassword();
+    expect(spendNeedsPassword()).toBe(true);
+    remove = setSpendPrompter(async () => true);
+    expect(await spendAllowed()).toBe(true);
+    expect(spendNeedsPassword()).toBe(false);
+    requireSpendPassword();
+    expect(spendNeedsPassword()).toBe(true);
+    const code = readFileSync("src/lib/txc/wallet-context.tsx", "utf8");
+    expect(code).toMatch(/if \(lockHeld\(\)\) \{\s*requireSpendPassword\(\);\s*scheduleLock\(\);/);
+    expect(readFileSync("src/components/wallet/CashoutSetup.tsx", "utf8")).toContain(
+      "If you step away, we'll ask for your password before sending money.",
+    );
+  });
+
+  it("wrong passwords are counted per unlocked session, not per box (A1)", () => {
+    const code = readFileSync("src/components/wallet/SpendPasswordPrompt.tsx", "utf8");
+    expect(code.match(/tries\.current = 0/g)?.length).toBe(1);
+    expect(code).toMatch(/if \(!unlocked\) return;[^]*?tries\.current = 0;[^]*?setSpendPrompter\(/);
+  });
+
+  it("the background TXC top-up waits instead of asking (A2)", () => {
+    const code = readFileSync("src/lib/txc/topup.ts", "utf8");
+    const wait = code.indexOf("if (spendNeedsPassword()) return null;");
+    expect(wait).toBeGreaterThan(-1);
+    expect(wait).toBeLessThan(code.indexOf("writeAttempts(attempted)"));
+  });
+
+  it("deleting or forgetting a wallet asks first (A3)", () => {
+    expect(readFileSync("src/routes/wallet.settings.tsx", "utf8")).toMatch(
+      /if \(!\(await spendAllowed\(\)\)\) return;\s*await disableBiometric\(\);\s*forget\(\);/,
+    );
+    expect(readFileSync("src/components/wallet/ProfilesCard.tsx", "utf8")).toMatch(
+      /if \(!\(await spendAllowed\(\)\)\) return;\s*deleteProfileWallet\(id\);/,
+    );
   });
 
   it("the wallet notes the time away on return and forgets it on lock", () => {
