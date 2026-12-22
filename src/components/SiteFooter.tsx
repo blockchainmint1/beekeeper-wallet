@@ -19,13 +19,23 @@ async function openExternal(url: string) {
 export function SiteFooter() {
   // Inside the native app the footer takes up scarce vertical real estate and
   // the external <a> targets would try to hijack the WebView. Skip it entirely.
+  // An installed web app (home-screen icon) counts too: it has no browser bar,
+  // and a pinned footer there pushed the wallet's home screen off the bottom.
   const [native, setNative] = useState(false);
-  useEffect(() => setNative(isNative()), []);
+  useEffect(
+    () =>
+      setNative(
+        isNative() ||
+          window.matchMedia?.("(display-mode: standalone)").matches ||
+          (navigator as { standalone?: boolean }).standalone === true,
+      ),
+    [],
+  );
   // Marketing/legal footer belongs on the public pages (landing, manifesto,
   // legal) — never inside the unlocked wallet app, where it eats space and
   // duplicates in-app navigation.
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  if (native || pathname.startsWith("/wallet")) return null;
+  if (native || pathname.startsWith("/wallet") || pathname.startsWith("/dashboard")) return null;
 
   return (
     <footer className="border-t border-border/60 bg-background/60 py-8 mt-12">

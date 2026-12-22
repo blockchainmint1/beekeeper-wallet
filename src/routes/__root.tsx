@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { WalletProvider } from "../lib/txc/wallet-context";
 import { SiteFooter } from "../components/SiteFooter";
 import { Toaster } from "../components/ui/sonner";
+import { UpdateBanner } from "../components/UpdateBanner";
 import { SpendPasswordPrompt } from "../components/wallet/SpendPasswordPrompt";
 import { ThemeProvider } from "../lib/theme";
 import { installNativeServerFnBridge } from "../lib/native/server-fn-bridge";
@@ -471,6 +472,7 @@ function RootComponent() {
               className="mx-auto flex h-[100dvh] w-full max-w-[480px] flex-col bg-background sm:h-[calc(100dvh-3rem)] sm:max-w-[520px] md:max-w-[600px] lg:max-w-[680px] sm:rounded-[2.25rem] sm:shadow-2xl sm:ring-1 sm:ring-border overflow-hidden"
             >
               <div className="pt-[env(safe-area-inset-top)]" />
+              <UpdateBanner />
               {offline && (
                 <div className="bg-amber-500/15 text-amber-300 text-xs text-center py-1.5 px-3 border-b border-amber-500/30">
                   You&apos;re offline — balances and prices may be out of date.
