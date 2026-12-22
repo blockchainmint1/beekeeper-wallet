@@ -47,6 +47,18 @@ function PrivacyPage() {
         address, and keeps only your first name, your bank&apos;s name and the last four digits on this
         device so it can show where a cash-out will be paid.
       </p>
+      <h2>Your USDC address from TSD Bridge</h2>
+      <p>
+        Top up can give your wallet a permanent USDC receiving address from TSD Bridge
+        (<code>tsd.honest.money</code>), the service that turns USDC into TSD. When you tap &ldquo;Get
+        USDC address&rdquo;, your wallet signs a short receiving-only approval on your device with the
+        key of its public TSD address, and our server passes that approval (your public TSD address,
+        the signed text and the signature) to TSD Bridge. No name, email, identity document or bank
+        detail is involved, and the approval cannot spend or move anything. BeeKeeper keeps the pair of
+        public addresses, the networks, TSD&apos;s limits and fee, and when TSD last confirmed the address,
+        so it can show you the same address again and check it daily. TSD Bridge keeps its own record
+        of the address under its terms and privacy policy.
+      </p>
       <h2>Buying TSD from a person on Seeds</h2>
       <p>
         Top up can list people selling TSD on Seeds (<code>seeds.honest.money</code>). Loading that list

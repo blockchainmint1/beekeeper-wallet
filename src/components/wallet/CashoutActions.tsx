@@ -77,7 +77,7 @@ import {
 import { getVectorPayConfig, startVectorPayCashout } from "@/lib/vectorpay.functions";
 import { QrScanButton } from "@/components/wallet/QrScanButton";
 import { TopupDialog } from "@/components/wallet/TopupDialog";
-import { registerUnlockTap, topupOpenOnHost } from "@/lib/bridge/visibility";
+import { bankTopupOnHost } from "@/lib/bridge/visibility";
 import { recordEcosystemLink } from "@/lib/ecosystem-links";
 import {
   clearVectorPayLink,
@@ -200,16 +200,12 @@ export function CashoutActions({
   const allowed = useExchangeFeaturesAllowed();
   const { root, unlocked } = useWallet();
   const [topupOpen, setTopupOpen] = useState(false);
-  // Decided after hydration so the server and browser render the same button.
-  const [topupReady, setTopupReady] = useState(false);
-  // Live site only: five quick taps on "Top up · soon" open the test flow
-  // for this visit (not saved; a reload locks it again).
-  const [topupTester, setTopupTester] = useState(false);
-  const unlockTaps = useRef<number[]>([]);
+  // Decided after hydration so the server and browser render the same dialog:
+  // the Bridge bank-transfer section shows only where visibility.ts allows it.
+  const [bankTopup, setBankTopup] = useState(false);
   useEffect(() => {
-    setTopupReady(topupOpenOnHost(window.location.host));
+    setBankTopup(bankTopupOnHost(window.location.host));
   }, []);
-  const topupUsable = topupReady || topupTester;
   const configFn = useServerFn(getVectorPayConfig);
   const startCashout = useServerFn(startVectorPayCashout);
   const fetchTsdPerAddr = useServerFn(getTxcTokenBalancesPerAddress);
@@ -788,30 +784,14 @@ export function CashoutActions({
   return (
     <section className="px-4 pt-4">
       <div className="grid grid-cols-2 gap-3">
-        <Button
-          variant="outline"
-          size="lg"
-          aria-disabled={!topupUsable}
-          className={topupUsable ? undefined : "opacity-50"}
-          title={topupUsable ? undefined : "Top up is coming soon"}
-          onClick={() => {
-            if (topupUsable) {
-              setTopupOpen(true);
-              return;
-            }
-            const r = registerUnlockTap(unlockTaps.current, Date.now());
-            unlockTaps.current = r.taps;
-            if (r.unlocked) setTopupTester(true);
-          }}
-        >
-          <ArrowDownToLine />{" "}
-          {topupReady ? "Top up" : topupTester ? "Top up · test" : "Top up · soon"}
+        <Button variant="outline" size="lg" onClick={() => setTopupOpen(true)}>
+          <ArrowDownToLine /> Top up
         </Button>
         <Button size="lg" onClick={() => setOpen(true)}>
           <ArrowUpFromLine /> Cash out
         </Button>
       </div>
-      {topupUsable && <TopupDialog open={topupOpen} onOpenChange={setTopupOpen} />}
+      <TopupDialog open={topupOpen} onOpenChange={setTopupOpen} bankTopup={bankTopup} />
 
       <Dialog
         open={open}

@@ -147,18 +147,26 @@ that cannot answer leaves a line unsettled rather than settling it.
 
 ## Top up
 
-Top-up puts money _in_: the customer gets a permanent US bank account number and
-routing number in their name; a deposit there is converted and delivered as **TSD**.
-BeeKeeper owns the Bridge relationship (Bridge, the stablecoin banking company),
-and the fee is **3%**.
+Top-up puts money _in_. The Top up screen offers, in this order:
 
-**Status:** sandbox. On the live site the button reads **Top up · soon** and is
-disabled — merchants never see test account numbers. Five quick taps on that button
-reveal the sandbox flow for that visit only (`src/lib/bridge/visibility.ts`). Live
-deposit accounts are refused until the TSD bridge team supplies a per-customer mint
-address, so real USDC cannot land somewhere unplanned.
+- **Send USDC, receive TSD.** One tap gets the wallet a permanent USDC landing address at
+  TSD Bridge (`tsd.honest.money`, protocol `tsd-partner-deposit-v1`): the wallet signs a
+  receiving-only approval with its own TEXITcoin key, and USDC sent to that address on Base
+  or Ethereum arrives in the wallet as **TSD**. No account, no ID check, no BeeKeeper fee.
+  `src/lib/usdc/*`; see docs/usdc-address-topups.md.
+- **Buy TSD from a person.** The live list of TSD sellers on Seeds (`seeds.honest.money`),
+  display and links only; the trade happens on Seeds. `src/lib/seeds/*`.
+- **Bank transfer** (hidden on the live site). The customer gets a permanent US bank account
+  number in their name through Bridge, the stablecoin banking company; deposits are converted
+  and delivered to the wallet's own TSD Bridge address as TSD. Fee **3%**. Live accounts need
+  the wallet's confirmed USDC address first, so real USDC cannot land somewhere unplanned.
 
-Going live is a checklist with our partners, not a code change.
+**Status:** the USDC address needs BeeKeeper's TSD Bridge partner credential (server secret
+`TSD_PARTNER_SECRET`) and the bridge to list the `beekeeper` partner; until then the screen
+says it is being switched on and nothing is saved. The bank transfer runs on Bridge's sandbox
+and shows only in preview builds (`BANK_TOPUP_VISIBLE` in `src/lib/bridge/visibility.ts`).
+
+Going live is a checklist with our partners (docs/bridge-go-live.md), not a code change.
 
 ---
 

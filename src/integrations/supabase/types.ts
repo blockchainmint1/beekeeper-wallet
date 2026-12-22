@@ -193,12 +193,59 @@ export type Database = {
         }
         Relationships: []
       }
+      usdc_receiving_addresses: {
+        Row: {
+          check_failed_at: string | null
+          checked_at: string | null
+          created_at: string
+          deposit_address: string
+          enabled: boolean
+          fee_bps: number
+          max_usd: number
+          min_usd: number
+          owner_address: string
+          rails: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          check_failed_at?: string | null
+          checked_at?: string | null
+          created_at?: string
+          deposit_address: string
+          enabled?: boolean
+          fee_bps: number
+          max_usd: number
+          min_usd: number
+          owner_address: string
+          rails: string[]
+        }
+        Update: {
+          check_failed_at?: string | null
+          checked_at?: string | null
+          created_at?: string
+          deposit_address?: string
+          enabled?: boolean
+          fee_bps?: number
+          max_usd?: number
+          min_usd?: number
+          owner_address?: string
+          rails?: string[]
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      claim_usdc_registration_slot: {
+        Args: { p_daily: number; p_minute: number; p_owner: string }
+        Returns: string
+      }
+      claim_usdc_tsd_attempt: {
+        Args: { p_global: number; p_owner: string; p_step: string }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never

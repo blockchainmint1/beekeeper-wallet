@@ -13,6 +13,7 @@ import { makeKeyedLimiter } from "@/lib/security/keyed-limit";
 import { makeNonceGuard } from "@/lib/security/seen-nonce";
 import { TOPUP_PROOF_MAX_AGE_MS, topupNonce, type TopupAction } from "./topup-proof";
 import type { TopupLine } from "./history";
+import { liveDestinationFrom, sameLanding, type BridgeDestination } from "@/lib/usdc/destination";
 
 const signed = {
   address: z.string().min(26).max(40),
@@ -106,15 +107,20 @@ async function open(action: TopupAction, data: Signed, write = false) {
     .maybeSingle();
   return { cfg, db: supabaseAdmin, row: (row as CustomerRow | null) ?? null } as const;
 }
+type Ctx = Exclude<Awaited<ReturnType<typeof open>>, { error: string }>;
 
 /**
  * Where Bridge delivers. Sandbox: the wallet's own Base address (no real
- * money moves). Live: a TSD mint address for this wallet's T… address from
- * the TSD bridge — until that exists, live accounts are not created at all.
+ * money moves). Live: this wallet's own USDC landing address at TSD Bridge
+ * (src/lib/usdc/*), which turns USDC into TSD for the wallet's T… address.
+ * Opening an account needs an address TSD confirmed today; reading an existing
+ * account accepts a saved address that is merely due its daily check. A wallet
+ * with no confirmed address gets no live account at all (round-4 audit B2/B8).
  */
-function destinationFor(env: "sandbox" | "live", data: Signed) {
-  if (env === "sandbox") return { payment_rail: "base", currency: "usdc", address: data.base };
-  return null;
+async function destinationFor(ctx: Ctx, data: Signed, forCreate: boolean): Promise<BridgeDestination | null> {
+  if (ctx.cfg.env === "sandbox") return { payment_rail: "base", currency: "usdc", address: data.base };
+  const { readUsdcState } = await import("@/lib/usdc/record.server");
+  return liveDestinationFrom(await readUsdcState(ctx.db, data.address), { forCreate });
 }
 
 function toDeposit(va: Record<string, unknown> | null): DepositInstructions | null {
@@ -132,14 +138,16 @@ function toDeposit(va: Record<string, unknown> | null): DepositInstructions | nu
   };
 }
 
-/** Live: TSD delivery isn't connected yet, so nothing at Bridge is started (round-4 audit B2). */
-const LIVE_NOT_READY = "Live top-ups switch on once TSD delivery is connected.";
+/** Live: no ID check and no account before the wallet holds its TSD Bridge USDC address (round-4 audit B2). */
+const LIVE_NEEDS_ADDRESS = "Get this wallet's USDC address first (top of this screen). Live bank deposits are delivered there and arrive as TSD.";
+/** Live: saved bank details are withheld while the landing address they pay into isn't confirmed (round-4 audit B8). */
+const LANDING_WITHHELD = "Your USDC landing address isn't confirmed right now, so your bank details are hidden. Don't send money until they show again.";
 
 /**
  * Where the account stands. Reads only, unless `create` is set — that is
  * reserved for the signed "create-account" action (round-4 audit B7).
  */
-async function buildStatus(ctx: Exclude<Awaited<ReturnType<typeof open>>, { error: string }>, data: Signed, create = false): Promise<TopupStatus> {
+async function buildStatus(ctx: Ctx, data: Signed, create = false): Promise<TopupStatus> {
   const { cfg, db } = ctx;
   let row = ctx.row;
   const sandbox = cfg.env === "sandbox";
@@ -171,13 +179,17 @@ async function buildStatus(ctx: Exclude<Awaited<ReturnType<typeof open>>, { erro
   // Approved: make (or read) the permanent deposit account.
   let va: Record<string, unknown> | null = null;
   if (row.virtual_account_id) {
+    // Live: the account pays into this wallet's USDC landing address; show its bank details only while that address still stands.
+    if (cfg.env === "live" && !sameLanding(await destinationFor(ctx, data, false), row.destination_address)) {
+      return empty({ ok: true, ...base, stage: "ready", detail: LANDING_WITHHELD });
+    }
     const r = await bridgeFetch(cfg, "GET", `/customers/${encodeURIComponent(customerId)}/virtual_accounts/${encodeURIComponent(row.virtual_account_id)}`);
     va = r.ok ? (r.json as Record<string, unknown>) : null;
     if (!va) return empty({ ...base, stage: "ready", detail: "Couldn't load your deposit account — try again in a moment." });
   } else {
-    const dest = destinationFor(cfg.env, data);
+    const dest = await destinationFor(ctx, data, true);
     if (!dest) {
-      return empty({ ok: true, ...base, stage: "verifying", detail: `You're approved. ${LIVE_NOT_READY}` });
+      return empty({ ok: true, ...base, stage: "verifying", detail: `You're approved. ${LIVE_NEEDS_ADDRESS}` });
     }
     if (!create) {
       return empty({ ok: true, ...base, stage: "verifying", canOpenAccount: true, detail: "You're approved — opening your deposit account…" });
@@ -252,8 +264,8 @@ export const startTopupKyc = createServerFn({ method: "POST" })
     if ("error" in ctx) return empty({ configured: !("unconfigured" in ctx), detail: ctx.error });
     if (ctx.row?.kyc_link_id) return buildStatus(ctx, proof);
     // No real ID check before the product can deliver (round-4 audit B2).
-    if (!destinationFor(ctx.cfg.env, proof)) {
-      return empty({ ok: true, sandbox: ctx.cfg.env === "sandbox", stage: "new", detail: LIVE_NOT_READY });
+    if (!(await destinationFor(ctx, proof, true))) {
+      return empty({ ok: true, sandbox: ctx.cfg.env === "sandbox", stage: "new", detail: LIVE_NEEDS_ADDRESS });
     }
 
     const { bridgeFetch } = await import("./client.server");

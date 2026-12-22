@@ -68,7 +68,7 @@ function SeedsSellers({ address }: { address: string | null }) {
         </p>
       )}
       {offers.data?.status === "ok" && !listed && (
-        <p className="rounded-md bg-muted/50 p-2">Nobody is selling TSD on Seeds at the moment. Check back soon.</p>
+        <p className="rounded-md bg-muted/50 p-2">Nobody is selling TSD on Seeds at the moment. Check back soon, or use your USDC address above.</p>
       )}
       {listed && (
         <ul className="space-y-2">

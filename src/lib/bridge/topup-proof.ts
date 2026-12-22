@@ -11,7 +11,17 @@ import { verifyMessage as verifyTxcMessage } from "@/lib/txc/message-sign";
  * "create-account" is its own action (round-4 audit B7): reading status never
  * creates anything at Bridge, so a replayed read can't open an account.
  */
-export const TOPUP_ACTIONS = ["status", "start", "create-account", "history", "simulate-approval", "simulate-deposit"] as const;
+export const TOPUP_ACTIONS = [
+  "status",
+  "start",
+  "create-account",
+  "history",
+  "simulate-approval",
+  "simulate-deposit",
+  // The wallet's own USDC landing address at TSD Bridge (src/lib/usdc/*): a read, then one registration.
+  "usdc-nonce",
+  "usdc-register",
+] as const;
 export type TopupAction = (typeof TOPUP_ACTIONS)[number];
 
 export interface TopupProofFields {

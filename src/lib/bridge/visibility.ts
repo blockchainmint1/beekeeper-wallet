@@ -1,31 +1,24 @@
-import { PROD_ALIASES, PROD_ORIGIN } from "@/lib/native/origins";
-
 /**
- * Top-ups are still on Bridge's sandbox (fake bank numbers, no real money),
- * so the live site keeps showing "Top up — coming soon". The preview and
- * local dev keep the working test flow. Flip TOPUP_LIVE to true at go-live
- * (see docs/bridge-go-live.md).
+ * Which Top up paths show where. Top up itself is open everywhere: the wallet's
+ * USDC address (TSD Bridge, src/lib/usdc/*) and the Seeds seller list
+ * (src/lib/seeds/*) need nothing beyond the server-side TSD partner credential,
+ * and both fail closed without it. The Bridge (bridge.xyz) bank-transfer path
+ * stays hidden on the live site and in the app shell until Bridge approves
+ * BeeKeeper's business account and the live key is saved (docs/bridge-go-live.md);
+ * preview builds keep it for sandbox testing.
  */
-export const TOPUP_LIVE = false;
+import { NATIVE_WEBVIEW_HOST, PROD_ALIASES, PROD_ORIGIN } from "@/lib/native/origins";
 
-const LIVE_HOSTS = new Set([PROD_ORIGIN, ...PROD_ALIASES].map((o) => new URL(o).host));
+/** Flip to true to show the bank-transfer path on beekeeper.money. A release decision, reviewed on its own. */
+export const BANK_TOPUP_VISIBLE = false;
 
-export function topupOpenOnHost(host: string): boolean {
-  if (TOPUP_LIVE) return true;
-  return !LIVE_HOSTS.has(host.toLowerCase());
-}
+const LIVE_HOSTS: ReadonlySet<string> = new Set([
+  new URL(PROD_ORIGIN).host,
+  ...PROD_ALIASES.map((o) => new URL(o).host),
+  NATIVE_WEBVIEW_HOST,
+]);
 
-/**
- * Hidden tester unlock for the live site while Bridge is still in sandbox:
- * five quick taps on "Top up · soon" open the test flow for this page visit
- * only (nothing is saved, a reload locks it again). Returns the updated tap
- * history and whether it unlocked.
- */
-export const UNLOCK_TAPS = 5;
-export const UNLOCK_WINDOW_MS = 2500;
-
-export function registerUnlockTap(taps: number[], now: number): { taps: number[]; unlocked: boolean } {
-  const recent = [...taps, now].filter((t) => now - t <= UNLOCK_WINDOW_MS);
-  if (recent.length >= UNLOCK_TAPS) return { taps: [], unlocked: true };
-  return { taps: recent, unlocked: false };
+/** Whether the Bridge bank-transfer section is shown inside Top up on this host. */
+export function bankTopupOnHost(host: string): boolean {
+  return BANK_TOPUP_VISIBLE || !LIVE_HOSTS.has(host);
 }
