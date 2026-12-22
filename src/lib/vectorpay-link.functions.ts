@@ -37,7 +37,7 @@ export interface VectorPayLinkReply {
 }
 
 async function callLinkEndpoint(input: { code?: string; accountRef: string }): Promise<VectorPayLinkReply> {
-  const secret = process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim();
+  const secret = (process.env["VECTORPAY_KEY"] ?? process.env["BEEKEEPER_WEBHOOK_SECRET"])?.trim();
   if (!secret) {
     return { ok: false, linked: false, firstName: null, bank: null, detail: "VectorPay linking is not configured yet." };
   }
@@ -218,7 +218,7 @@ const TOO_MANY_DETAIL = "Too many tries right now — wait a few minutes and try
 async function callSetupEndpoint(input: { accountRef: string; walletAddress: string }): Promise<VectorPaySetupStart> {
   const notOffered: VectorPaySetupStart = { ok: false, offered: false, url: null, detail: "VectorPay's in-wallet setup isn't available yet." };
   const failed = (detail: string): VectorPaySetupStart => ({ ok: false, offered: true, url: null, detail });
-  const secret = process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim();
+  const secret = (process.env["VECTORPAY_KEY"] ?? process.env["BEEKEEPER_WEBHOOK_SECRET"])?.trim();
   if (!secret) return notOffered;
   const linkEndpoint = process.env["VECTORPAY_LINK_URL"]?.trim() || DEFAULT_LINK_URL;
   const endpoint = process.env["VECTORPAY_SETUP_URL"]?.trim() || linkEndpoint.replace(/\/link\/?$/, "/setup");
@@ -295,7 +295,7 @@ export const startVectorPaySetup = createServerFn({ method: "POST" })
       return { ok: false, offered: true, url: null, detail: TOO_MANY_DETAIL };
     }
     // No partner secret here: nothing can be asked, so fall back to the plain steps.
-    if (!process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim()) {
+    if (!(process.env["VECTORPAY_KEY"] ?? process.env["BEEKEEPER_WEBHOOK_SECRET"])?.trim()) {
       return callSetupEndpoint({ accountRef: data.accountRef, walletAddress: data.address });
     }
     const status = proof.decision === "ok" ? null : await callLinkEndpoint({ accountRef: data.accountRef });

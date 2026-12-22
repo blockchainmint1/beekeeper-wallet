@@ -47,7 +47,7 @@ export const Route = createFileRoute("/api/public/vectorpay-order-status")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const secret = process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim();
+        const secret = (process.env["VECTORPAY_KEY"] ?? process.env["BEEKEEPER_WEBHOOK_SECRET"])?.trim();
         if (!secret) return new Response("Not configured", { status: 503 });
 
         const raw = await request.text();

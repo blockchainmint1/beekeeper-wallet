@@ -53,7 +53,7 @@ function looksValid(chain: string, value: string): boolean {
 
 export function vectorPayConfigured(): boolean {
   return Boolean(
-    process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim() &&
+    (process.env["VECTORPAY_KEY"] ?? process.env["BEEKEEPER_WEBHOOK_SECRET"])?.trim() &&
       process.env["VECTORPAY_ORDER_WEBHOOK_URL"]?.trim() &&
       cashoutDepositAddress("eth") &&
       cashoutDepositAddress("txc"),
@@ -126,7 +126,7 @@ export async function postVectorPayOrder(order: RelayOrder): Promise<{
   detail: string;
   checkoutUrl: string | null;
 }> {
-  const secret = process.env["BEEKEEPER_WEBHOOK_SECRET"]?.trim();
+  const secret = (process.env["VECTORPAY_KEY"] ?? process.env["BEEKEEPER_WEBHOOK_SECRET"])?.trim();
   const endpoint = process.env["VECTORPAY_ORDER_WEBHOOK_URL"]?.trim() || DEFAULT_ORDER_URL;
   if (!secret || !process.env["VECTORPAY_ORDER_WEBHOOK_URL"]?.trim()) {
     return { ok: false, detail: "Cash out is not configured yet.", checkoutUrl: null };
