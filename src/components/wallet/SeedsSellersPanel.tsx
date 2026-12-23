@@ -99,8 +99,9 @@ function SellerRow({ offer, receiveAddress }: { offer: SeedsOffer; receiveAddres
             {offer.seller.handle}
           </a>
           <p className="text-xs text-muted-foreground">
-            <span className={offer.seller.online ? "text-primary" : undefined}>{offer.seller.online ? "Online" : "Offline"}</span>
-            {" · "}{offer.seller.trades} trades · score {Math.round(offer.seller.score)}
+            {/* Seeds asks apps to mark only recent desk activity: "online: false" means no recent activity, not "offline", so no label. */}
+            {offer.seller.online && <span className="text-primary">✓ Online · </span>}
+            {offer.seller.trades} trades · score {Math.round(offer.seller.score)}
           </p>
         </div>
         <p className="shrink-0 font-mono">
